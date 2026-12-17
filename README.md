@@ -1,6 +1,8 @@
 # Boundary Atlas
 
-React · Vite · SVG · England edition
+[Explore England](https://boundary-atlas.vercel.app) · [Try Stockton-on-Tees](https://boundary-atlas.vercel.app/#d-stockton-on-tees)
+
+Built with React, Vite and SVG.
 
 **How is a country divided within itself?**
 
