@@ -1,0 +1,401 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Plus, Minus, Scan, ChevronDown, Layers, Check } from 'lucide-react'
+import regions from './data/regions.json'
+import counties from './data/counties.json'
+import districts from './data/districts.json'
+import context from './data/context.json'
+import coasts from './data/coasts.json'
+import { nodes, color, levels } from './model'
+
+const maps = [null, regions, counties, districts]
+const anchors = {
+  ne: [403, -592, 'North|East'],
+  nw: [335, -516, 'North|West'],
+  yh: [452, -462, 'Yorkshire and|the Humber'],
+  em: [483, -340, 'East|Midlands'],
+  wm: [384, -292, 'West|Midlands'],
+  ee: [576, -275, 'East of|England'],
+  lo: [532, -180, 'London'],
+  se: [477, -137, 'South East'],
+  sw: [313, -106, 'South West'],
+}
+const contextLabels = [
+  [296, -623, 'Scotland'],
+  [283, -287, 'Wales'],
+  [49, -360, 'Ireland'],
+  [600, 48, 'France'],
+  [229, -451, 'Irish Sea', 1],
+  [621, -471, 'North Sea', 1],
+  [405, -15, 'English Channel', 1],
+]
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+const focusId = (n) => (n.level === 4 ? n.parents[0].id : n.id)
+function fit(n, w, h) {
+  const [x, y, u, v] = n.level
+    ? maps[Math.min(n.level, 3)][focusId(n)].box
+    : [1030, -6580, 6600, -100]
+  const margin = n.level ? 0.73 : 0.98
+  const s =
+    Math.min((w - 32) / (u - x), (h - (w < 580 ? 87 : 105)) / (v - y)) * margin
+  return {
+    s,
+    x: w / 2 - ((u + x) * s) / 2,
+    y: (h + 30) / 2 - ((v + y) * s) / 2,
+  }
+}
+export function LayerPicker({ layer, setLayer }) {
+  const [open, toggle] = useState(false)
+  return (
+    <div
+      className="layers"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) toggle(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') toggle(false)
+      }}
+    >
+      <button
+        className="float"
+        aria-expanded={open}
+        onClick={() => toggle(!open)}
+      >
+        <Layers size={17} />
+        {levels[layer]}
+        <ChevronDown size={15} />
+      </button>
+      {open && (
+        <div className="menu float">
+          {[1, 2, 3].map((i) => (
+            <button
+              key={i}
+              onClick={() => {
+                setLayer(i)
+                toggle(false)
+              }}
+            >
+              {levels[i]}
+              {layer === i && <Check size={16} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Labels({ layer, view, w, h, active }) {
+  const { s, x, y } = view
+  const used = []
+  const small = w < 580 || h < 530
+  const size =
+    layer === 1
+      ? clamp(153 * s, small ? 10 : 13, small ? 13 : 16)
+      : small
+        ? 10
+        : 12
+  const result = []
+  const entries = Object.entries(maps[layer]).sort(
+    ([a, A], [b, B]) =>
+      Number(active.has(b)) -
+      Number(active.has(a)) +
+      (B.box[2] - B.box[0]) -
+      (A.box[2] - A.box[0]),
+  )
+  for (const [id, area] of entries) {
+    const [cx, cy, title] =
+      layer === 1
+        ? anchors[id]
+        : [area.label[0] / 10, area.label[1] / 10, nodes[id].name]
+    const lines = title.split('|')
+    const px = x + cx * 10 * s,
+      py = y + cy * 10 * s
+    const london = id === 'lo' && px < w - 105 && px > 0 && s < 0.23
+    const tx = london ? Math.min(w - 68, px + Math.max(48, 1390 * s)) : px
+    const ty = london ? py - 14 : py
+    const radius = Math.max(...lines.map((t) => t.length)) * size * 0.275
+    if (tx < -100 || tx > w + 100 || ty < -40 || ty > h + 40) continue
+    if (
+      layer !== 1 &&
+      ((!active.has(id) && (area.box[2] - area.box[0]) * s < radius * 1.18) ||
+        used.some(
+          ([a, b, r]) =>
+            Math.abs(a - tx) < radius + r + 8 && Math.abs(b - ty) < size * 1.6,
+        ))
+    )
+      continue
+    used.push([tx, ty, radius])
+    result.push(
+      <g key={id}>
+        {london && (
+          <>
+            <path
+              d={`M${px} ${py}L${tx - radius - 4} ${ty}`}
+              stroke="#24445c"
+              strokeWidth="1.1"
+            />
+            <circle
+              cx={px}
+              cy={py}
+              r="3.7"
+              fill="#173851"
+              stroke="white"
+              strokeWidth="1.2"
+            />
+          </>
+        )}
+        <text
+          x={tx}
+          y={ty}
+          className={layer === 1 ? 'regionLabel' : 'areaLabel'}
+          fontSize={size}
+        >
+          {lines.map((t, i) => (
+            <tspan
+              key={t}
+              x={tx}
+              dy={i === 0 ? -0.54 * (lines.length - 1) + 0.34 + 'em' : '1.1em'}
+            >
+              {t}
+            </tspan>
+          ))}
+        </text>
+      </g>,
+    )
+  }
+  return (
+    <g pointerEvents="none" textAnchor="middle">
+      {result}
+    </g>
+  )
+}
+export default function AtlasMap({ n, layer, go, hover, setHover }) {
+  const host = useRef(null)
+  const [dim, resize] = useState([900, 780])
+  const [custom, move] = useState(null)
+  const [pos, setPos] = useState(null)
+  const pointers = useRef(new Map())
+  const dragged = useRef(false)
+  const [w, h] = dim
+  const home = fit(nodes.eng, w, h)
+  const view = custom || fit(n, w, h)
+  const { s, x, y } = view
+  const mapped = Math.min(n.level, 3)
+  const active = new Set(n.level ? n.at(layer).map((d) => d.id) : [])
+  const mark = nodes[hover]
+  const highlighted = new Set(mark ? mark.at(layer).map((d) => d.id) : [])
+  const limit = (next) => ({
+    ...next,
+    x: clamp(next.x, 50 - 6500 * next.s, w - 50 - 1100 * next.s),
+    y: clamp(next.y, 50 + 100 * next.s, h - 50 + 6500 * next.s),
+  })
+  function zoom(factor, px = w / 2, py = h / 2) {
+    const scale = clamp(
+      s * factor,
+      home.s * 0.7,
+      Math.max(12, fit(n, w, h).s * 2),
+    )
+    move(
+      limit({
+        s: scale,
+        x: px - ((px - x) * scale) / s,
+        y: py - ((py - y) * scale) / s,
+      }),
+    )
+  }
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      resize([width, height])
+      move(null)
+    })
+    observer.observe(host.current)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    move(null)
+    setPos(null)
+    setHover(null)
+  }, [n, layer])
+  function pointer(e) {
+    const rect = host.current.getBoundingClientRect()
+    return [e.clientX - rect.left, e.clientY - rect.top]
+  }
+  function down(e) {
+    if (e.button !== 0) return
+    e.target.setPointerCapture(e.pointerId)
+    pointers.current.set(e.pointerId, pointer(e))
+    dragged.current = pointers.current.size > 1
+  }
+  function motion(e) {
+    const [px, py] = pointer(e)
+    const held = pointers.current
+    if (!held.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') setPos([px, py])
+      return
+    }
+    const [a, b] = held.get(e.pointerId)
+    if (!dragged.current && Math.hypot(a - px, b - py) < 4) return
+    dragged.current = true
+    setHover(null)
+    setPos(null)
+    if (held.size > 1) {
+      const [u, v] = [...held.entries()].find(([id]) => id !== e.pointerId)[1]
+      zoom(
+        Math.hypot(u - px, v - py) / Math.max(1, Math.hypot(u - a, v - b)),
+        u,
+        v,
+      )
+    } else move(limit({ s, x: x + px - a, y: y + py - b }))
+    held.set(e.pointerId, [px, py])
+  }
+  function release(e) {
+    pointers.current.delete(e.pointerId)
+    const id = e.target.dataset.id
+    if (!dragged.current && id && e.type === 'pointerup') go(nodes[id])
+  }
+  const unit =
+    [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200]
+      .filter((u) => u * 10 * s <= 105)
+      .at(-1) || 0.1
+  return (
+    <div className="map" ref={host}>
+      <svg
+        width="100%"
+        height="100%"
+        aria-label="Interactive map of England"
+        onPointerDown={down}
+        onPointerMove={motion}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onPointerLeave={() => {
+          setHover(null)
+          setPos(null)
+        }}
+        onWheel={(e) =>
+          zoom(Math.exp(-clamp(e.deltaY, -130, 130) * 0.002), ...pointer(e))
+        }
+      >
+        <g transform={`translate(${x} ${y}) scale(${s})`}>
+          <g className="land">
+            {Object.values(context).map((a, i) => (
+              <path key={i} d={a.d} />
+            ))}
+            <path d={coasts} />
+          </g>
+          {Object.entries(maps[layer]).map(([id, a], i) => {
+            const node = nodes[id]
+            const muted = n.level > 0 && !active.has(id)
+            return (
+              <path
+                key={id}
+                d={a.d}
+                data-id={id}
+                className="shape"
+                fill={color(node)}
+                strokeWidth={layer === 1 ? 1.9 : 1.1}
+                style={{
+                  opacity: muted && !highlighted.has(id) ? 0.32 : 1,
+                  filter: highlighted.has(id)
+                    ? 'saturate(1.35) brightness(.94)'
+                    : layer !== 1
+                      ? 'brightness(' + (0.91 + (i % 5) * 0.04) + ')'
+                      : undefined,
+                }}
+                onPointerEnter={(e) => {
+                  if (!pointers.current.size && e.pointerType === 'mouse')
+                    setHover(id)
+                }}
+                onPointerLeave={() => setHover(null)}
+              />
+            )
+          })}
+          {layer === 1 && (
+            <g className="lines">
+              {Object.values(counties).map((a, i) => (
+                <path key={i} d={a.d} />
+              ))}
+            </g>
+          )}
+          {mapped > 0 && (
+            <path d={maps[mapped][focusId(n)].d} className="outline" />
+          )}
+          {mark && mark.level > 0 && (
+            <path
+              d={maps[Math.min(mark.level, 3)][focusId(mark)].d}
+              className="outline hoverline"
+            />
+          )}
+        </g>
+        <g textAnchor="middle" pointerEvents="none">
+          {contextLabels
+            .filter(([cx, cy, title]) => {
+              const px = x + cx * 10 * s,
+                py = y + cy * 10 * s
+              return (
+                px > title.length * 4 &&
+                px < w - title.length * 4 &&
+                py > 58 &&
+                py < h - 13
+              )
+            })
+            .map(([cx, cy, title, sea]) => (
+              <text
+                key={title}
+                className={sea ? 'sea' : 'country'}
+                x={x + cx * 10 * s}
+                y={y + cy * 10 * s}
+                fontSize={clamp(s * 140, 10, 17)}
+              >
+                {sea ? title : title.toUpperCase()}
+              </text>
+            ))}
+        </g>
+        <Labels layer={layer} view={view} w={w} h={h} active={active} />
+      </svg>
+      {mark && pos && (
+        <div
+          className="tip"
+          style={{
+            left: clamp(pos[0], 95, w - 95),
+            top: Math.max(55, pos[1] - 16),
+          }}
+        >
+          {mark.name}
+        </div>
+      )}
+      <div className="compass">
+        <b>N</b>
+        <svg width="28" height="35" viewBox="0 0 28 35">
+          <path fill="#26475d" d="M14 0 26 33 14 26 2 33Z" />
+          <path fill="white" d="M14 5 23 29 14 24Z" />
+        </svg>
+      </div>
+      <div className="tools">
+        <div className="float">
+          <button aria-label="Zoom in" onClick={() => zoom(1.5)}>
+            <Plus />
+          </button>
+          <button aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+            <Minus />
+          </button>
+        </div>
+        <button
+          className="float"
+          aria-label="Fit England"
+          title="Fit England"
+          onClick={() => move(home)}
+        >
+          <Scan />
+        </button>
+      </div>
+      <div className="scale">
+        {unit} km
+        <div style={{ width: unit * 10 * s }} />
+      </div>
+      {n.level === 4 && (
+        <span className="location">Showing district · {n.parents[0].name}</span>
+      )}
+    </div>
+  )
+}

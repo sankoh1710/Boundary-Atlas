@@ -1,0 +1,176 @@
+import { regions, counties } from './data/england.js'
+// Paths describe intersections. A node can be reached by multiple paths.
+const nodes = {},
+  paths = [],
+  byLevel = [[], [], [], [], []]
+const uniq = (a) => [...new Set(a)]
+const order = (a, b) => a.name.localeCompare(b.name, 'en')
+function add(id, name, type, level) {
+  if (!nodes[id]) {
+    nodes[id] = { id, name, type, level, paths: [] }
+    byLevel[level].push(nodes[id])
+  }
+  return nodes[id]
+}
+function slug(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+}
+buildEngland()
+function linkPaths() {
+  for (const n of Object.values(nodes)) {
+    n.at = (i) =>
+      uniq(n.paths.map((p) => p[i]))
+        .map((id) => nodes[id])
+        .sort(order)
+    n.parents = n.level ? n.at(n.level - 1) : []
+    n.children = n.level < 4 ? n.at(n.level + 1) : []
+    n.region = n.paths[0][1]
+  }
+}
+linkPaths()
+
+function buildEngland() {
+  add('eng', 'England', 'Country', 0)
+  for (const [r, [name]] of Object.entries(regions)) add(r, name, 'Region', 1)
+  for (const row of counties.trim().split('\n')) {
+    const [reg, c, name, entries] = row.split('|')
+    add(c, name, 'Ceremonial county', 2)
+    for (const e of entries.split(';')) {
+      const [record, examples] = e.split(':')
+      const region = record.startsWith('@') ? record.slice(1, 3) : reg
+      const d = record.replace(/^@../, '')
+      const dn = d.replace(/^\*/, '')
+      const type =
+        c === 'lnd'
+          ? 'Special authority'
+          : c === 'lon'
+            ? 'London borough'
+            : dn === 'Isles of Scilly'
+              ? 'Special authority'
+              : d.startsWith('*')
+                ? 'Unitary authority'
+                : ['wyr', 'syo', 'wmd', 'mer', 'gmn', 'taw'].includes(c)
+                  ? 'Metropolitan borough'
+                  : 'Non-metropolitan district'
+      const district = add('d-' + slug(dn), dn, type, 3)
+      for (const s of examples.split(',')) {
+        const sn = s.replace(/^[!~]/, '')
+        const town = add(
+          district.id + '-' + slug(sn),
+          sn,
+          s.startsWith('!') ? 'City' : s.startsWith('~') ? 'Locality' : 'Town',
+          4,
+        )
+        const path = ['eng', region, c, district.id, town.id]
+        paths.push(path)
+        for (const id of path) nodes[id].paths.push(path)
+      }
+    }
+  }
+}
+const partial = {
+  nyo: 'North Yorkshire crosses two regions. Middlesbrough, Redcar and Cleveland and the part of Stockton-on-Tees south of the Tees lie in the North East. The rest belongs to Yorkshire and the Humber.',
+  lin: 'North Lincolnshire and North East Lincolnshire belong to Yorkshire and the Humber. The rest of this county is in the East Midlands.',
+  'd-stockton-on-tees':
+    'The River Tees splits this district. Its northern part is in County Durham and its southern part is in North Yorkshire.',
+}
+const special = {
+  eng: 'England is one of the four countries of the United Kingdom.',
+  lo: 'The London region includes two ceremonial counties. The City of London is separate from Greater London for ceremonial purposes.',
+  lon: 'The ceremonial county of Greater London covers the 32 London boroughs. The wider administrative area also includes the City of London.',
+  lnd: 'The historic Square Mile forms its own ceremonial county, separate from the 32 London boroughs.',
+  'd-city-of-london':
+    'The City of London Corporation governs the Square Mile. It is separate from London’s 32 borough councils.',
+  brs: 'Bristol is a city, a unitary authority and a ceremonial county. Explore each role separately.',
+  cum: 'Cumbria remains a ceremonial county. Two unitary authorities replaced the county council and six districts in 2023.',
+  wmd: 'This metropolitan county shares its name with the larger West Midlands region.',
+  ...partial,
+}
+function describe(n) {
+  if (special[n.id]) return special[n.id]
+  if (n.level === 1) {
+    let shared = n.children.filter((x) => partial[x.id])
+    if (shared.length)
+      return (
+        'This region includes part of ' +
+        shared.map((x) => x.name).join(' and part of ') +
+        '. Open a shared county to explore both sides.'
+      )
+    return 'One of England’s nine regions, used to group areas for statistics and comparison.'
+  }
+  if (n.level === 2)
+    return (
+      'A ceremonial county in ' +
+      n.parents[0].name +
+      '. Its boundaries group the local government areas below.'
+    )
+  if (n.level === 3)
+    return {
+      'London borough':
+        'One of the 32 boroughs governed by a local council alongside the Greater London Authority.',
+      'Metropolitan borough':
+        'A district in a metropolitan county. Its council manages most local services.',
+      'Unitary authority':
+        'One council provides both county and district services here.',
+      'Special authority':
+        'This area has a distinctive system of local government.',
+      'Non-metropolitan district':
+        'Local services are split between a district council and a county council.',
+    }[n.type]
+  return {
+    City: 'City status is a formal honour. Its legal extent can differ from the built-up area.',
+    Town: 'A settlement within a local government district. A town can share its name with the district.',
+    Locality:
+      'A named area within London. It is shown here as a place, without a separate administrative tier.',
+  }[n.type]
+}
+
+export { nodes, paths, byLevel, order, describe }
+
+export const levels = ['Country', 'Regions', 'Counties', 'Districts', 'Places']
+export const color = (n, shade = 1) =>
+  n.level ? regions[n.region][shade] : '#204964'
+export function isPartial(parent, child) {
+  return child.paths.some((p) => p[parent.level] !== parent.id)
+}
+const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+const entries = Object.values(nodes).sort(order)
+export function search(query) {
+  const q = normalize(query)
+  if (!q) return []
+  const score = (name) => (name === q ? 0 : name.startsWith(q) ? 1 : 2)
+  return entries
+    .filter((n) => normalize(n.name).includes(q))
+    .sort(
+      (a, b) =>
+        score(normalize(a.name)) - score(normalize(b.name)) ||
+        a.level - b.level,
+    )
+}
+export function relation(a, b) {
+  if (a.id === b.id) return 'These are the same entry.'
+  const [outer, inner] = a.level <= b.level ? [a, b] : [b, a]
+  if (inner.at(outer.level).includes(outer)) {
+    return isPartial(outer, inner)
+      ? 'Part of ' + inner.name + ' lies in ' + outer.name + '.'
+      : inner.name + ' falls within ' + outer.name + ' in the atlas.'
+  }
+  for (let i = Math.max(a.level, b.level) + 1; i < 5; i++) {
+    const shared = a.at(i).filter((n) => b.at(i).includes(n))
+    if (shared.length)
+      return (
+        'Both include part of ' + shared.map((n) => n.name).join(' and ') + '.'
+      )
+  }
+  for (let i = Math.min(a.level, b.level) - 1; i >= 0; i--) {
+    const shared = a.at(i).filter((n) => b.at(i).includes(n))
+    if (shared.length)
+      return (
+        'Their closest shared ' +
+        shared[0].type.toLowerCase() +
+        ' is ' +
+        shared[0].name +
+        '.'
+      )
+  }
+}
