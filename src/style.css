@@ -1042,3 +1042,68 @@ textarea {
 .groups .card.selected {
   background: white;
 }
+.flag.de {
+  background: linear-gradient(
+    #191919 33.333%,
+    #d51e2d 33.333% 66.667%,
+    #ffce00 66.667%
+  );
+}
+nav select {
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+}
+.credit {
+  position: absolute;
+  bottom: 3px;
+  right: 5px;
+  color: #344d60;
+  background: #ffffffdf;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+@media (max-width: 550px) {
+  .brand {
+    font-size: 16px;
+    gap: 4px;
+  }
+  nav select {
+    font-size: 12px;
+    padding: 5px 1px;
+  }
+  nav button {
+    padding: 5px;
+  }
+  header {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 390px) {
+  .brand img {
+    display: none;
+  }
+}
+.credit ~ .tools,
+.credit ~ .scale {
+  bottom: 26px;
+}
+@media (max-width: 350px) {
+  .brand {
+    font-size: 14px;
+  }
+  nav button {
+    padding: 3px;
+  }
+}

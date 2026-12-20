@@ -1,3 +1,8 @@
+import { states, aliases } from './data/germany.js'
+import kreise from './data/kreise.json' with { type: 'json' }
+export const german = (n) => n.paths[0][0] === 'de'
+export const levelsFor = (n) =>
+  german(n) ? ['Country', 'States', 'Districts'] : levels
 import { regions, counties } from './data/england.js'
 // Paths describe intersections. A node can be reached by multiple paths.
 const nodes = {},
@@ -16,10 +21,28 @@ function slug(s) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 }
 buildEngland()
+add('de', 'Germany', 'Country', 0).alias = 'Deutschland'
+for (const [code, name, alias, fill] of states) {
+  const state = add(
+    'de-' + code,
+    name,
+    ['02', '04', '11'].includes(code) ? 'City-state' : 'Federal state',
+    1,
+  )
+  Object.assign(state, { alias, fill })
+}
+for (const [id, { name, kind }] of Object.entries(kreise)) {
+  const city = ['Kreisfreie Stadt', 'Stadtkreis'].includes(kind)
+  const district = add(id, name, city ? 'Independent city' : 'District', 2)
+  Object.assign(district, { alias: aliases[name], kind })
+  const path = ['de', id.slice(0, 5), id]
+  paths.push(path)
+  for (const key of path) nodes[key].paths.push(path)
+}
 function linkPaths() {
   for (const n of Object.values(nodes)) {
     n.at = (i) =>
-      uniq(n.paths.map((p) => p[i]))
+      uniq(n.paths.map((p) => p[i]).filter(Boolean))
         .map((id) => nodes[id])
         .sort(order)
     n.parents = n.level ? n.at(n.level - 1) : []
@@ -87,6 +110,35 @@ const special = {
   ...partial,
 }
 function describe(n) {
+  if (german(n)) {
+    if (!n.level)
+      return 'Explore Germany’s 16 federal states and their districts and independent cities.'
+    if (n.level === 1) {
+      if (n.id === 'de-04')
+        return 'The city-state of Bremen consists of two cities, Bremen and Bremerhaven.'
+      if (n.type === 'City-state')
+        return (
+          n.name +
+          ' is both a federal state and a city. Both levels cover the same area.'
+        )
+      return (
+        (n.alias === n.name ? n.name : n.name + ' (' + n.alias + ')') +
+        ' is one of Germany’s 16 federal states.'
+      )
+    }
+    if (n.id === 'de-09184')
+      return 'Munich district surrounds part of Munich. The city has its own administration and lies outside the district.'
+    return (
+      (n.alias && n.alias !== n.name ? n.alias + ' · ' : '') +
+      n.kind +
+      ' in ' +
+      n.parents[0].name +
+      '. ' +
+      (n.type === 'Independent city'
+        ? 'This city also handles district responsibilities.'
+        : 'This district groups several municipalities.')
+    )
+  }
   if (special[n.id]) return special[n.id]
   if (n.level === 1) {
     let shared = n.children.filter((x) => partial[x.id])
@@ -129,25 +181,32 @@ export { nodes, paths, byLevel, order, describe }
 
 export const levels = ['Country', 'Regions', 'Counties', 'Districts', 'Places']
 export const color = (n, shade = 1) =>
-  n.level ? regions[n.region][shade] : '#204964'
+  n.level ? (nodes[n.region].fill ?? regions[n.region][shade]) : '#204964'
 export function isPartial(parent, child) {
   return child.paths.some((p) => p[parent.level] !== parent.id)
 }
-const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+const normalize = (s) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]/g, '')
 const entries = Object.values(nodes).sort(order)
 export function search(query) {
   const q = normalize(query)
   if (!q) return []
   const score = (name) => (name === q ? 0 : name.startsWith(q) ? 1 : 2)
+  const rank = (n) =>
+    Math.min(score(normalize(n.name)), score(normalize(n.alias || '')))
   return entries
-    .filter((n) => normalize(n.name).includes(q))
-    .sort(
-      (a, b) =>
-        score(normalize(a.name)) - score(normalize(b.name)) ||
-        a.level - b.level,
+    .filter(
+      (n) =>
+        normalize(n.name).includes(q) || normalize(n.alias || '').includes(q),
     )
+    .sort((a, b) => rank(a) - rank(b) || a.level - b.level)
 }
 export function relation(a, b) {
+  if (german(a) !== german(b)) return 'These places are in different countries.'
   if (a.id === b.id) return 'These are the same entry.'
   const [outer, inner] = a.level <= b.level ? [a, b] : [b, a]
   if (inner.at(outer.level).includes(outer)) {

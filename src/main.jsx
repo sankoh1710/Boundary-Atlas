@@ -21,13 +21,14 @@ import {
   nodes,
   byLevel,
   color,
-  levels,
+  levelsFor,
+  german,
   search,
   describe,
   isPartial,
   relation,
 } from './model'
-import AtlasMap, { LayerPicker } from './Map'
+import AtlasMap, { LayerPicker, Credit } from './Map'
 import '@fontsource/source-serif-4/latin-600.css'
 import './style.css'
 
@@ -157,6 +158,8 @@ function Links({ n, go }) {
   ))
 }
 function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
+  const levels = levelsFor(n),
+    max = german(n) ? 2 : 3
   const [az, sort] = useState(false)
   const [listLevel, change] = useState(n.level + 1)
   const level = view === 'Map' && !n.level ? layer : listLevel
@@ -165,43 +168,52 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
     if (view === 'Map' && !n.level) setLayer(i)
   }
   const list =
-    n.level === 4 ? [] : level === 1 && !az ? byLevel[1] : n.at(level)
+    n.level === 4
+      ? []
+      : level === 1 && !az
+        ? byLevel[1].filter((d) => german(d) === german(n))
+        : n.at(level)
   return (
     <aside>
       <div className="intro">
         {n.level > 0 && <Links n={n} go={go} />}
         <div className="eyebrow">
-          {n.level ? <Dot n={n} /> : <i className="flag" />}
+          {n.level ? (
+            <Dot n={n} />
+          ) : (
+            <i className={german(n) ? 'flag de' : 'flag'} />
+          )}
           {n.type}
         </div>
         <h1>{n.name}</h1>
         <p>
-          {n.level
+          {n.level || german(n)
             ? describe(n)
             : 'Explore the regions, ceremonial counties and local districts of England.'}
         </p>
-        {n.level < 3 && (
+        {n.level < max && (
           <div className="numbers">
-            {Array.from({ length: 3 - n.level }, (_, k) => k + n.level + 1).map(
-              (i) => (
-                <button
-                  key={i}
-                  className={level === i ? 'current' : ''}
-                  onClick={() => choose(i)}
-                >
-                  <b>{n.at(i).length}</b>
-                  {levels[i]}
-                </button>
-              ),
-            )}
+            {Array.from(
+              { length: max - n.level },
+              (_, k) => k + n.level + 1,
+            ).map((i) => (
+              <button
+                key={i}
+                className={level === i ? 'current' : ''}
+                onClick={() => choose(i)}
+              >
+                <b>{n.at(i).length}</b>
+                {levels[i]}
+              </button>
+            ))}
           </div>
         )}
       </div>
-      {n.level !== 4 ? (
+      {n.children.length > 0 ? (
         <>
           <div className="sectionTitle">
             <h2>
-              {level === 2
+              {level === 2 && !german(n)
                 ? 'Ceremonial counties'
                 : level === 4
                   ? 'Selected places'
@@ -210,7 +222,7 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
             <span>{list.length}</span>
             {level === 1 && (
               <button
-                aria-label="Sort regions alphabetically"
+                aria-label="Sort alphabetically"
                 title="Sort alphabetically"
                 aria-pressed={az}
                 className={az ? 'sorted' : ''}
@@ -230,7 +242,10 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
                 onMouseLeave={() => setHover(null)}
               >
                 <Dot n={d} />
-                <span>{d.name}</span>
+                <span>
+                  {d.name}
+                  {german(d) && d.level === 2 && <small> · {d.type}</small>}
+                </span>
                 {isPartial(n, d) && <small>Part only</small>}
                 <ChevronRight size={16} />
               </button>
@@ -240,7 +255,9 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
       ) : (
         <div className="end">
           <MapPin size={18} />
-          The map shows the district containing this place.
+          {german(n)
+            ? 'District-level boundary'
+            : 'The map shows the district containing this place.'}
         </div>
       )}
       {n.level > 0 && (
@@ -257,7 +274,10 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
   )
 }
 function Diagram({ view, n, go }) {
-  const children = n.level === 0 ? byLevel[1] : n.children
+  const children =
+    n.level === 0
+      ? byLevel[1].filter((d) => german(d) === german(n))
+      : n.children
   const card = (a, parent) => (
     <button
       key={a.id}
@@ -294,8 +314,11 @@ function Diagram({ view, n, go }) {
         )}
       </div>
     )
-  const outer = n.level === 4 ? n.parents[0] : n
-  const members = outer.level === 0 ? byLevel[1] : outer.children
+  const outer = !n.children.length ? n.parents[0] : n
+  const members =
+    outer.level === 0
+      ? byLevel[1].filter((d) => german(d) === german(n))
+      : outer.children
   return (
     <div className="diagram">
       <div className="set">
@@ -365,7 +388,7 @@ function Compare({ n, go }) {
                   <ArrowUpRight size={15} />
                 </button>
                 <p>{describe(a)}</p>
-                {levels.map(
+                {levelsFor(a).map(
                   (t, j) =>
                     j > a.level && (
                       <div key={j} className="metric">
@@ -380,8 +403,11 @@ function Compare({ n, go }) {
         </>
       ) : (
         <p>
-          Choose two entries to see how their boundaries relate. Try County
-          Durham and North Yorkshire.
+          Choose two entries to see how their boundaries relate. Try{' '}
+          {german(n)
+            ? 'Bavaria and Munich'
+            : 'County Durham and North Yorkshire'}
+          .
         </p>
       )}
     </>
@@ -434,7 +460,33 @@ function Notes({ n, go }) {
     </>
   )
 }
-function Guide({ go }) {
+function Guide({ go, n }) {
+  if (german(n))
+    return (
+      <div className="guide">
+        <h3>How does Germany fit together?</h3>
+        <p>
+          Choose a federal state (Land) to see its districts and independent
+          cities. This map goes directly to the district level, skipping
+          intermediate administrative regions. Municipalities are outside its
+          scope.
+        </p>
+        <p>
+          Try searching for Munich or München. The city manages its own district
+          services, so it is separate from the surrounding district of the same
+          name.
+        </p>
+        <p>
+          Berlin and Hamburg each cover the same area at both levels. Bremen
+          includes two cities.
+        </p>
+        <h3>Map data</h3>
+        <p>
+          VG250, 31 December 2025. Land boundaries simplified for display.{' '}
+          <Credit />
+        </p>
+      </div>
+    )
   return (
     <div className="guide">
       <h3>How does England fit together?</h3>
@@ -536,13 +588,13 @@ const fromUrl = () =>
 function App() {
   const [n, select] = useState(fromUrl)
   const [view, switchTo] = useState('Map')
-  const [layer, setLayer] = useState(Math.min(n.level + 1, 3))
+  const [layer, setLayer] = useState(Math.min(n.level + 1, german(n) ? 2 : 3))
   const [hover, setHover] = useState(null)
   const [modal, show] = useState(null)
   function load(d) {
     select(d)
     setHover(null)
-    setLayer(Math.min(3, d.level + 1))
+    setLayer(Math.min(german(d) ? 2 : 3, d.level + 1))
     show(null)
     document.title = d.name + ' · Boundary Atlas'
   }
@@ -562,19 +614,23 @@ function App() {
         <button
           className="brand"
           onClick={() => {
-            go(nodes.eng)
+            go(n.at(0)[0])
             switchTo('Map')
           }}
         >
           <img src="/atlas.svg" width="34" height="34" alt="" />
           Boundary Atlas
         </button>
-        <Finder
-          onPick={go}
-          global
-          placeholder="Search regions, counties, towns…"
-        />
+        <Finder onPick={go} global placeholder="Search the atlas…" />
         <nav>
+          <select
+            aria-label="Country"
+            value={n.paths[0][0]}
+            onChange={(e) => go(nodes[e.target.value])}
+          >
+            <option value="eng">England</option>
+            <option value="de">Germany</option>
+          </select>
           <button onClick={() => show('Compare')} aria-label="Compare">
             <Columns2 />
             <span>Compare</span>
@@ -611,7 +667,7 @@ function App() {
                 </button>
               ))}
             </div>
-            {view === 'Map' && <LayerPicker {...{ layer, setLayer }} />}
+            {view === 'Map' && <LayerPicker {...{ n, layer, setLayer }} />}
           </div>
           {view === 'Map' ? (
             <AtlasMap {...{ n, go, layer, hover, setHover }} />
@@ -627,7 +683,7 @@ function App() {
           ) : modal === 'Notes' ? (
             <Notes {...{ n, go }} />
           ) : (
-            <Guide go={go} />
+            <Guide n={n} go={go} />
           )}
         </Modal>
       )}

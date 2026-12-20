@@ -7,6 +7,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name: 'kreise', test: /kreise[.]json/ },
             { name: 'districts', test: /districts[.]json/ },
             {
               name: 'boundaries',

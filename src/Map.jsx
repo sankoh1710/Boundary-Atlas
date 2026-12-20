@@ -5,9 +5,12 @@ import counties from './data/counties.json'
 import districts from './data/districts.json'
 import context from './data/context.json'
 import coasts from './data/coasts.json'
-import { nodes, color, levels } from './model'
+import { nodes, color, levelsFor, german } from './model'
 
-const maps = [null, regions, counties, districts]
+import states from './data/states.json'
+import kreise from './data/kreise.json'
+const germany = [null, states, kreise]
+const england = [null, regions, counties, districts]
 const anchors = {
   ne: [403, -592, 'North|East'],
   nw: [335, -516, 'North|West'],
@@ -31,9 +34,12 @@ const contextLabels = [
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const focusId = (n) => (n.level === 4 ? n.parents[0].id : n.id)
 function fit(n, w, h) {
+  const maps = german(n) ? germany : england
   const [x, y, u, v] = n.level
     ? maps[Math.min(n.level, 3)][focusId(n)].box
-    : [1030, -6580, 6600, -100]
+    : german(n)
+      ? [404, -8615, 6813, 41]
+      : [1030, -6580, 6600, -100]
   const margin = n.level ? 0.73 : 0.98
   const s =
     Math.min((w - 32) / (u - x), (h - (w < 580 ? 87 : 105)) / (v - y)) * margin
@@ -43,7 +49,8 @@ function fit(n, w, h) {
     y: (h + 30) / 2 - ((v + y) * s) / 2,
   }
 }
-export function LayerPicker({ layer, setLayer }) {
+export function LayerPicker({ n, layer, setLayer }) {
+  const levels = levelsFor(n)
   const [open, toggle] = useState(false)
   return (
     <div
@@ -66,25 +73,28 @@ export function LayerPicker({ layer, setLayer }) {
       </button>
       {open && (
         <div className="menu float">
-          {[1, 2, 3].map((i) => (
-            <button
-              key={i}
-              onClick={() => {
-                setLayer(i)
-                toggle(false)
-              }}
-            >
-              {levels[i]}
-              {layer === i && <Check size={16} />}
-            </button>
-          ))}
+          {levels.slice(1, 4).map((label, index) => {
+            const i = index + 1
+            return (
+              <button
+                key={i}
+                onClick={() => {
+                  setLayer(i)
+                  toggle(false)
+                }}
+              >
+                {label}
+                {layer === i && <Check size={16} />}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
   )
 }
 
-function Labels({ layer, view, w, h, active }) {
+function Labels({ maps, layer, view, w, h, active }) {
   const { s, x, y } = view
   const used = []
   const small = w < 580 || h < 530
@@ -104,9 +114,21 @@ function Labels({ layer, view, w, h, active }) {
   )
   for (const [id, area] of entries) {
     const [cx, cy, title] =
-      layer === 1
+      layer === 1 && anchors[id]
         ? anchors[id]
-        : [area.label[0] / 10, area.label[1] / 10, nodes[id].name]
+        : [
+            area.label[0] / 10,
+            area.label[1] / 10,
+            {
+              'de-13': 'Mecklenburg–|Western Pomerania',
+              'de-05': 'North Rhine–|Westphalia',
+              'de-08': 'Baden–|Württemberg',
+              'de-07': 'Rhineland–|Palatinate',
+              'de-01': 'Schleswig–|Holstein',
+              'de-15': 'Saxony–|Anhalt',
+              'de-03': 'Lower|Saxony',
+            }[id] || nodes[id].name,
+          ]
     const lines = title.split('|')
     const px = x + cx * 10 * s,
       py = y + cy * 10 * s
@@ -116,8 +138,10 @@ function Labels({ layer, view, w, h, active }) {
     const radius = Math.max(...lines.map((t) => t.length)) * size * 0.275
     if (tx < -100 || tx > w + 100 || ty < -40 || ty > h + 40) continue
     if (
-      layer !== 1 &&
-      ((!active.has(id) && (area.box[2] - area.box[0]) * s < radius * 1.18) ||
+      (layer !== 1 || maps === germany) &&
+      ((layer !== 1 &&
+        !active.has(id) &&
+        (area.box[2] - area.box[0]) * s < radius * 1.18) ||
         used.some(
           ([a, b, r]) =>
             Math.abs(a - tx) < radius + r + 8 && Math.abs(b - ty) < size * 1.6,
@@ -170,6 +194,9 @@ function Labels({ layer, view, w, h, active }) {
   )
 }
 export default function AtlasMap({ n, layer, go, hover, setHover }) {
+  const de = german(n),
+    maps = de ? germany : england,
+    country = n.at(0)[0]
   const host = useRef(null)
   const [dim, resize] = useState([900, 780])
   const [custom, move] = useState(null)
@@ -177,7 +204,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
   const pointers = useRef(new Map())
   const dragged = useRef(false)
   const [w, h] = dim
-  const home = fit(nodes.eng, w, h)
+  const home = fit(country, w, h)
   const view = custom || fit(n, w, h)
   const { s, x, y } = view
   const mapped = Math.min(n.level, 3)
@@ -186,8 +213,16 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
   const highlighted = new Set(mark ? mark.at(layer).map((d) => d.id) : [])
   const limit = (next) => ({
     ...next,
-    x: clamp(next.x, 50 - 6500 * next.s, w - 50 - 1100 * next.s),
-    y: clamp(next.y, 50 + 100 * next.s, h - 50 + 6500 * next.s),
+    x: clamp(
+      next.x,
+      50 - (de ? 6813 : 6500) * next.s,
+      w - 50 - (de ? 404 : 1100) * next.s,
+    ),
+    y: clamp(
+      next.y,
+      50 + (de ? -41 : 100) * next.s,
+      h - 50 + (de ? 8615 : 6500) * next.s,
+    ),
   })
   function zoom(factor, px = w / 2, py = h / 2) {
     const scale = clamp(
@@ -263,7 +298,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
       <svg
         width="100%"
         height="100%"
-        aria-label="Interactive map of England"
+        aria-label={'Interactive map of ' + country.name}
         onPointerDown={down}
         onPointerMove={motion}
         onPointerUp={release}
@@ -277,12 +312,14 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
         }
       >
         <g transform={`translate(${x} ${y}) scale(${s})`}>
-          <g className="land">
-            {Object.values(context).map((a, i) => (
-              <path key={i} d={a.d} />
-            ))}
-            <path d={coasts} />
-          </g>
+          {!de && (
+            <g className="land">
+              {Object.values(context).map((a, i) => (
+                <path key={i} d={a.d} />
+              ))}
+              <path d={coasts} />
+            </g>
+          )}
           {Object.entries(maps[layer]).map(([id, a], i) => {
             const node = nodes[id]
             const muted = n.level > 0 && !active.has(id)
@@ -310,7 +347,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
               />
             )
           })}
-          {layer === 1 && (
+          {!de && layer === 1 && (
             <g className="lines">
               {Object.values(counties).map((a, i) => (
                 <path key={i} d={a.d} />
@@ -328,30 +365,38 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
           )}
         </g>
         <g textAnchor="middle" pointerEvents="none">
-          {contextLabels
-            .filter(([cx, cy, title]) => {
-              const px = x + cx * 10 * s,
-                py = y + cy * 10 * s
-              return (
-                px > title.length * 4 &&
-                px < w - title.length * 4 &&
-                py > 58 &&
-                py < h - 13
-              )
-            })
-            .map(([cx, cy, title, sea]) => (
-              <text
-                key={title}
-                className={sea ? 'sea' : 'country'}
-                x={x + cx * 10 * s}
-                y={y + cy * 10 * s}
-                fontSize={clamp(s * 140, 10, 17)}
-              >
-                {sea ? title : title.toUpperCase()}
-              </text>
-            ))}
+          {!de &&
+            contextLabels
+              .filter(([cx, cy, title]) => {
+                const px = x + cx * 10 * s,
+                  py = y + cy * 10 * s
+                return (
+                  px > title.length * 4 &&
+                  px < w - title.length * 4 &&
+                  py > 58 &&
+                  py < h - 13
+                )
+              })
+              .map(([cx, cy, title, sea]) => (
+                <text
+                  key={title}
+                  className={sea ? 'sea' : 'country'}
+                  x={x + cx * 10 * s}
+                  y={y + cy * 10 * s}
+                  fontSize={clamp(s * 140, 10, 17)}
+                >
+                  {sea ? title : title.toUpperCase()}
+                </text>
+              ))}
         </g>
-        <Labels layer={layer} view={view} w={w} h={h} active={active} />
+        <Labels
+          maps={maps}
+          layer={layer}
+          view={view}
+          w={w}
+          h={h}
+          active={active}
+        />
       </svg>
       {mark && pos && (
         <div
@@ -362,6 +407,11 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
           }}
         >
           {mark.name}
+        </div>
+      )}
+      {de && (
+        <div className="credit">
+          <Credit />
         </div>
       )}
       <div className="compass">
@@ -382,8 +432,8 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
         </div>
         <button
           className="float"
-          aria-label="Fit England"
-          title="Fit England"
+          aria-label={'Fit ' + country.name}
+          title={'Fit ' + country.name}
           onClick={() => move(home)}
         >
           <Scan />
@@ -397,5 +447,18 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
         <span className="location">Showing district · {n.parents[0].name}</span>
       )}
     </div>
+  )
+}
+
+export function Credit() {
+  return (
+    <>
+      © <a href="https://www.bkg.bund.de">BKG</a> (2026){' '}
+      <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a> ·{' '}
+      <a href="https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf">
+        Datenquellen
+      </a>{' '}
+      · Simplified
+    </>
   )
 }

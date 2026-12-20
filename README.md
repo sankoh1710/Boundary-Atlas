@@ -1,6 +1,6 @@
 # Boundary Atlas
 
-[Explore England](https://boundary-atlas.vercel.app) · [Try Stockton-on-Tees](https://boundary-atlas.vercel.app/#d-stockton-on-tees)
+[Explore England](https://boundary-atlas.vercel.app) · [Explore Germany](https://boundary-atlas.vercel.app/#de) · [Try Stockton-on-Tees](https://boundary-atlas.vercel.app/#d-stockton-on-tees)
 
 Built with React, Vite and SVG.
 
@@ -98,3 +98,11 @@ Contains OS data © Crown copyright and database right 2026. Contains National S
 - [Ordnance Survey · Ceremonial county boundaries creation process (PDF)](https://www.ordnancesurvey.co.uk/documents/product-support/ceremonial-county-boundaries-creation-process.pdf)
 - [GOV.UK · Local government structure and elections](https://www.gov.uk/guidance/local-government-structure-and-elections)
 - [Cabinet Office · List of cities](https://www.gov.uk/government/publications/list-of-cities/list-of-cities-html)
+
+## [Explore modern Germany](https://boundary-atlas.vercel.app/#de)
+
+Use the country selector to switch between England and Germany. The German view goes directly from 16 federal states to 400 district-level areas, including independent cities. It skips intermediate regions and stops before municipalities. Search for Bayern or Bavaria and compare the two München entries.
+
+The map uses [VG250, 31 December 2025](https://daten.gdz.bkg.bund.de/produkte/vg/vg250_ebenen_1231/aktuell/vg250_12-31.utm32s.shape.ebenen.zip). To regenerate the SVG paths, install pyshp 3 and Shapely 2.2, extract the archive and run `python scripts/germany.py path/to/VG250_KRS.shp`. The current release link may change over time.
+
+© [BKG](https://www.bkg.bund.de) (2026) [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), [Datenquellen](https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf). Land boundaries simplified, aggregated and converted to SVG.
