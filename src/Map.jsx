@@ -5,13 +5,22 @@ import counties from './data/counties.json'
 import districts from './data/districts.json'
 import context from './data/context.json'
 import coasts from './data/coasts.json'
-import { nodes, color, levelsFor, german } from './model'
+import { nodes, color, levelsFor, french, german } from './model'
 
 import states from './data/states.json'
 import kreise from './data/kreise.json'
+import frRegions from './data/fr-regions.json'
+import departments from './data/fr-departements.json'
+const france = [null, frRegions, departments]
 const germany = [null, states, kreise]
 const england = [null, regions, counties, districts]
 const anchors = {
+  'fr-r24': [591, 540, 'Centre-Val|de Loire'],
+  'fr-r52': [397, 476, 'Pays de|la Loire'],
+  'fr-r27': [858, 520, 'Bourgogne-|Franche-Comté'],
+  'fr-r11': [660, 356, 'Île-de-|France'],
+  'fr-r32': [680, 197, 'Hauts-de-|France'],
+  'fr-r28': [485, 295, 'Normandie'],
   ne: [403, -592, 'North|East'],
   nw: [335, -516, 'North|West'],
   yh: [452, -462, 'Yorkshire and|the Humber'],
@@ -33,13 +42,18 @@ const contextLabels = [
 ]
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const focusId = (n) => (n.level === 4 ? n.parents[0].id : n.id)
-function fit(n, w, h) {
-  const maps = german(n) ? germany : england
-  const [x, y, u, v] = n.level
-    ? maps[Math.min(n.level, 3)][focusId(n)].box
-    : german(n)
+const mapsFor = (n) => (french(n) ? france : german(n) ? germany : england)
+const bounds = (maps) =>
+  maps === france
+    ? [450, 750, 13150, 14000]
+    : maps === germany
       ? [404, -8615, 6813, 41]
       : [1030, -6580, 6600, -100]
+function fit(n, w, h) {
+  const maps = mapsFor(n)
+  const [x, y, u, v] = n.level
+    ? maps[Math.min(n.level, 3)][focusId(n)].box
+    : bounds(maps)
   const margin = n.level ? 0.73 : 0.98
   const s =
     Math.min((w - 32) / (u - x), (h - (w < 580 ? 87 : 105)) / (v - y)) * margin
@@ -100,7 +114,9 @@ function Labels({ maps, layer, view, w, h, active }) {
   const small = w < 580 || h < 530
   const size =
     layer === 1
-      ? clamp(153 * s, small ? 10 : 13, small ? 13 : 16)
+      ? maps === france
+        ? clamp(220 * s, 9, 15)
+        : clamp(153 * s, small ? 10 : 13, small ? 13 : 16)
       : small
         ? 10
         : 12
@@ -120,6 +136,9 @@ function Labels({ maps, layer, view, w, h, active }) {
             area.label[0] / 10,
             area.label[1] / 10,
             {
+              'fr-r75': 'Nouvelle-|Aquitaine',
+              'fr-r84': 'Auvergne-|Rhône-Alpes',
+              'fr-r93': 'Provence-Alpes-|Côte d’Azur',
               'de-13': 'Mecklenburg–|Western Pomerania',
               'de-05': 'North Rhine–|Westphalia',
               'de-08': 'Baden–|Württemberg',
@@ -138,13 +157,14 @@ function Labels({ maps, layer, view, w, h, active }) {
     const radius = Math.max(...lines.map((t) => t.length)) * size * 0.275
     if (tx < -100 || tx > w + 100 || ty < -40 || ty > h + 40) continue
     if (
-      (layer !== 1 || maps === germany) &&
+      (layer !== 1 || maps !== england) &&
       ((layer !== 1 &&
         !active.has(id) &&
         (area.box[2] - area.box[0]) * s < radius * 1.18) ||
         used.some(
           ([a, b, r]) =>
-            Math.abs(a - tx) < radius + r + 8 && Math.abs(b - ty) < size * 1.6,
+            Math.abs(a - tx) < radius + r + (maps === france ? 2 : 8) &&
+            Math.abs(b - ty) < size * 1.6,
         ))
     )
       continue
@@ -195,7 +215,8 @@ function Labels({ maps, layer, view, w, h, active }) {
 }
 export default function AtlasMap({ n, layer, go, hover, setHover }) {
   const de = german(n),
-    maps = de ? germany : england,
+    maps = mapsFor(n),
+    [left, top, right, bottom] = bounds(maps),
     country = n.at(0)[0]
   const host = useRef(null)
   const [dim, resize] = useState([900, 780])
@@ -213,16 +234,8 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
   const highlighted = new Set(mark ? mark.at(layer).map((d) => d.id) : [])
   const limit = (next) => ({
     ...next,
-    x: clamp(
-      next.x,
-      50 - (de ? 6813 : 6500) * next.s,
-      w - 50 - (de ? 404 : 1100) * next.s,
-    ),
-    y: clamp(
-      next.y,
-      50 + (de ? -41 : 100) * next.s,
-      h - 50 + (de ? 8615 : 6500) * next.s,
-    ),
+    x: clamp(next.x, 50 - right * next.s, w - 50 - left * next.s),
+    y: clamp(next.y, 50 - bottom * next.s, h - 50 - top * next.s),
   })
   function zoom(factor, px = w / 2, py = h / 2) {
     const scale = clamp(
@@ -312,13 +325,21 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
         }
       >
         <g transform={`translate(${x} ${y}) scale(${s})`}>
-          {!de && (
+          {maps === england && (
             <g className="land">
               {Object.values(context).map((a, i) => (
                 <path key={i} d={a.d} />
               ))}
               <path d={coasts} />
             </g>
+          )}
+          {maps === france && (
+            <path
+              d="M500 11800H13100"
+              stroke="#90aab9"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+            />
           )}
           {Object.entries(maps[layer]).map(([id, a], i) => {
             const node = nodes[id]
@@ -347,7 +368,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
               />
             )
           })}
-          {!de && layer === 1 && (
+          {maps === england && layer === 1 && (
             <g className="lines">
               {Object.values(counties).map((a, i) => (
                 <path key={i} d={a.d} />
@@ -365,7 +386,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
           )}
         </g>
         <g textAnchor="middle" pointerEvents="none">
-          {!de &&
+          {maps === england &&
             contextLabels
               .filter(([cx, cy, title]) => {
                 const px = x + cx * 10 * s,
@@ -409,9 +430,18 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
           {mark.name}
         </div>
       )}
-      {de && (
+      {maps !== england && (
         <div className="credit">
-          <Credit />
+          {de ? (
+            <Credit />
+          ) : (
+            <>
+              <a href="https://www.data.gouv.fr/datasets/contours-administratifs">
+                IGN / Etalab 2026 · Licence Ouverte 2.0
+              </a>{' '}
+              · Insets at separate scales
+            </>
+          )}
         </div>
       )}
       <div className="compass">
@@ -439,10 +469,12 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
           <Scan />
         </button>
       </div>
-      <div className="scale">
-        {unit} km
-        <div style={{ width: unit * 10 * s }} />
-      </div>
+      {maps !== france && (
+        <div className="scale">
+          {unit} km
+          <div style={{ width: unit * 10 * s }} />
+        </div>
+      )}
       {n.level === 4 && (
         <span className="location">Showing district · {n.parents[0].name}</span>
       )}

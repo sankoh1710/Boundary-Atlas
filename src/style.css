@@ -1107,3 +1107,11 @@ nav select {
     padding: 3px;
   }
 }
+.flag.fr {
+  background: linear-gradient(
+    90deg,
+    #002395 33.333%,
+    white 33.333% 66.667%,
+    #ed2939 66.667%
+  );
+}

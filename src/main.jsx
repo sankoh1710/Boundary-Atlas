@@ -23,6 +23,8 @@ import {
   color,
   levelsFor,
   german,
+  french,
+  countryId,
   search,
   describe,
   isPartial,
@@ -159,7 +161,7 @@ function Links({ n, go }) {
 }
 function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
   const levels = levelsFor(n),
-    max = german(n) ? 2 : 3
+    max = Math.min(3, levelsFor(n).length - 1)
   const [az, sort] = useState(false)
   const [listLevel, change] = useState(n.level + 1)
   const level = view === 'Map' && !n.level ? layer : listLevel
@@ -171,23 +173,19 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
     n.level === 4
       ? []
       : level === 1 && !az
-        ? byLevel[1].filter((d) => german(d) === german(n))
+        ? byLevel[1].filter((d) => countryId(d) === countryId(n))
         : n.at(level)
   return (
     <aside>
       <div className="intro">
         {n.level > 0 && <Links n={n} go={go} />}
         <div className="eyebrow">
-          {n.level ? (
-            <Dot n={n} />
-          ) : (
-            <i className={german(n) ? 'flag de' : 'flag'} />
-          )}
+          {n.level ? <Dot n={n} /> : <i className={'flag ' + countryId(n)} />}
           {n.type}
         </div>
         <h1>{n.name}</h1>
         <p>
-          {n.level || german(n)
+          {n.level || countryId(n) !== 'eng'
             ? describe(n)
             : 'Explore the regions, ceremonial counties and local districts of England.'}
         </p>
@@ -213,7 +211,7 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
         <>
           <div className="sectionTitle">
             <h2>
-              {level === 2 && !german(n)
+              {level === 2 && countryId(n) === 'eng'
                 ? 'Ceremonial counties'
                 : level === 4
                   ? 'Selected places'
@@ -255,9 +253,11 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
       ) : (
         <div className="end">
           <MapPin size={18} />
-          {german(n)
-            ? 'District-level boundary'
-            : 'The map shows the district containing this place.'}
+          {french(n)
+            ? 'Department boundary'
+            : german(n)
+              ? 'District-level boundary'
+              : 'The map shows the district containing this place.'}
         </div>
       )}
       {n.level > 0 && (
@@ -276,7 +276,7 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
 function Diagram({ view, n, go }) {
   const children =
     n.level === 0
-      ? byLevel[1].filter((d) => german(d) === german(n))
+      ? byLevel[1].filter((d) => countryId(d) === countryId(n))
       : n.children
   const card = (a, parent) => (
     <button
@@ -317,7 +317,7 @@ function Diagram({ view, n, go }) {
   const outer = !n.children.length ? n.parents[0] : n
   const members =
     outer.level === 0
-      ? byLevel[1].filter((d) => german(d) === german(n))
+      ? byLevel[1].filter((d) => countryId(d) === countryId(n))
       : outer.children
   return (
     <div className="diagram">
@@ -404,9 +404,11 @@ function Compare({ n, go }) {
       ) : (
         <p>
           Choose two entries to see how their boundaries relate. Try{' '}
-          {german(n)
-            ? 'Bavaria and Munich'
-            : 'County Durham and North Yorkshire'}
+          {french(n)
+            ? 'Bretagne and Finistère'
+            : german(n)
+              ? 'Bavaria and Munich'
+              : 'County Durham and North Yorkshire'}
           .
         </p>
       )}
@@ -461,6 +463,28 @@ function Notes({ n, go }) {
   )
 }
 function Guide({ go, n }) {
+  if (french(n))
+    return (
+      <div className="guide">
+        <h3>How does France fit together?</h3>
+        <p>
+          Choose a region to explore its departments. The atlas follows France’s
+          geographic divisions. Local government structures can differ within
+          them.
+        </p>
+        <p>
+          Metropolitan France includes Corsica. The five overseas regions appear
+          below it at separate scales. Each covers the same area as its single
+          department.
+        </p>
+        <p>
+          Search for Guyane or French Guiana to explore France in South America.
+        </p>
+        <a href="https://www.data.gouv.fr/datasets/contours-administratifs">
+          IGN · Contours administratifs (2026)
+        </a>
+      </div>
+    )
   if (german(n))
     return (
       <div className="guide">
@@ -588,13 +612,15 @@ const fromUrl = () =>
 function App() {
   const [n, select] = useState(fromUrl)
   const [view, switchTo] = useState('Map')
-  const [layer, setLayer] = useState(Math.min(n.level + 1, german(n) ? 2 : 3))
+  const [layer, setLayer] = useState(
+    Math.min(n.level + 1, Math.min(3, levelsFor(n).length - 1)),
+  )
   const [hover, setHover] = useState(null)
   const [modal, show] = useState(null)
   function load(d) {
     select(d)
     setHover(null)
-    setLayer(Math.min(german(d) ? 2 : 3, d.level + 1))
+    setLayer(Math.min(Math.min(3, levelsFor(d).length - 1), d.level + 1))
     show(null)
     document.title = d.name + ' · Boundary Atlas'
   }
@@ -630,6 +656,7 @@ function App() {
           >
             <option value="eng">England</option>
             <option value="de">Germany</option>
+            <option value="fr">France</option>
           </select>
           <button onClick={() => show('Compare')} aria-label="Compare">
             <Columns2 />

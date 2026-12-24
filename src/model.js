@@ -1,8 +1,16 @@
 import { states, aliases } from './data/germany.js'
 import kreise from './data/kreise.json' with { type: 'json' }
+import frRegions from './data/fr-regions.json' with { type: 'json' }
+import departments from './data/fr-departements.json' with { type: 'json' }
+export const countryId = (n) => n.paths[0][0]
+export const french = (n) => countryId(n) === 'fr'
 export const german = (n) => n.paths[0][0] === 'de'
 export const levelsFor = (n) =>
-  german(n) ? ['Country', 'States', 'Districts'] : levels
+  french(n)
+    ? ['Country', 'Regions', 'Departments']
+    : german(n)
+      ? ['Country', 'States', 'Districts']
+      : levels
 import { regions, counties } from './data/england.js'
 // Paths describe intersections. A node can be reached by multiple paths.
 const nodes = {},
@@ -36,6 +44,52 @@ for (const [id, { name, kind }] of Object.entries(kreise)) {
   const district = add(id, name, city ? 'Independent city' : 'District', 2)
   Object.assign(district, { alias: aliases[name], kind })
   const path = ['de', id.slice(0, 5), id]
+  paths.push(path)
+  for (const key of path) nodes[key].paths.push(path)
+}
+const frenchRegions = {
+  '01': ['#88c9bb', null, 'the Caribbean'],
+  '02': ['#ed8975', null, 'the Caribbean'],
+  '03': [
+    '#a7cd86',
+    'French Guiana',
+    'South America, bordering Brazil and Suriname',
+  ],
+  '04': ['#95bae7', 'Reunion', 'the Indian Ocean'],
+  '06': ['#eac073', null, 'the Indian Ocean'],
+  11: ['#ed8975'],
+  24: ['#a8cc84'],
+  27: ['#b6a4de'],
+  28: ['#eac073', 'Normandy'],
+  32: ['#88c9bb'],
+  44: ['#95bae7'],
+  52: ['#95bae7'],
+  53: ['#88c9bb', 'Brittany'],
+  75: ['#eaa3a1'],
+  76: ['#88c9bb', 'Occitania'],
+  84: ['#eac073'],
+  93: ['#95bae7'],
+  94: ['#b6a4de', 'Corsica'],
+}
+add('fr', 'France', 'Country', 0)
+for (const [id, { name, region }] of Object.entries(frRegions)) {
+  const [fill, alias, location] = frenchRegions[region]
+  Object.assign(add(id, name, location ? 'Overseas region' : 'Region', 1), {
+    fill,
+    alias,
+    location,
+  })
+}
+for (const [id, { name, region }] of Object.entries(departments)) {
+  const parent = nodes['fr-r' + region]
+  const department = add(
+    id,
+    name,
+    parent.location ? 'Overseas department' : 'Department',
+    2,
+  )
+  if (parent.location) department.alias = parent.alias
+  const path = ['fr', parent.id, id]
   paths.push(path)
   for (const key of path) nodes[key].paths.push(path)
 }
@@ -110,6 +164,26 @@ const special = {
   ...partial,
 }
 function describe(n) {
+  if (french(n)) {
+    if (!n.level)
+      return 'Explore 18 regions and 101 departments. The five overseas regions are shown below metropolitan France at separate scales.'
+    const region = nodes[n.region]
+    const name = region.alias
+      ? region.name + ' (' + region.alias + ')'
+      : region.name
+    if (region.location)
+      return (
+        name +
+        ' lies in ' +
+        region.location +
+        '. The region and department cover the same area.'
+      )
+    if (n.level === 1)
+      return name + ' contains ' + n.children.length + ' departments.'
+    return (
+      n.name + ' is department ' + n.id.slice(4) + ' in ' + region.name + '.'
+    )
+  }
   if (german(n)) {
     if (!n.level)
       return 'Explore Germany’s 16 federal states and their districts and independent cities.'
@@ -206,7 +280,8 @@ export function search(query) {
     .sort((a, b) => rank(a) - rank(b) || a.level - b.level)
 }
 export function relation(a, b) {
-  if (german(a) !== german(b)) return 'These places are in different countries.'
+  if (countryId(a) !== countryId(b))
+    return 'These places are in different countries.'
   if (a.id === b.id) return 'These are the same entry.'
   const [outer, inner] = a.level <= b.level ? [a, b] : [b, a]
   if (inner.at(outer.level).includes(outer)) {

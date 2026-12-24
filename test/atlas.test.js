@@ -4,9 +4,9 @@ import {
   byLevel as all,
   nodes,
   paths as allPaths,
-  german,
+  countryId,
 } from '../src/model.js'
-const byLevel = all.map((layer) => layer.filter((n) => !german(n))),
+const byLevel = all.map((layer) => layer.filter((n) => countryId(n) === 'eng')),
   paths = allPaths.filter((p) => p[0] === 'eng')
 import faces from '../src/data/counties.json' with { type: 'json' }
 import labels from '../src/data/regions.json' with { type: 'json' }
@@ -97,4 +97,31 @@ test('German place aliases and comparisons', () => {
   )
   assert.match(relation(nodes.de, nodes.eng), /different countries/)
   assert.match(relation(nodes['de-09184'], nodes['de-09162']), /Bavaria/)
+})
+import frRegions from '../src/data/fr-regions.json' with { type: 'json' }
+import departments from '../src/data/fr-departements.json' with { type: 'json' }
+test('French maps match the hierarchy, including all overseas regions', () => {
+  assert.equal(nodes.fr.children.length, 18)
+  assert.equal(nodes.fr.at(2).length, 101)
+  for (const [i, map] of [frRegions, departments].entries()) {
+    assert.deepEqual(
+      Object.keys(map).sort(),
+      nodes.fr
+        .at(i + 1)
+        .map((n) => n.id)
+        .sort(),
+    )
+    for (const [id, { d, label, box }] of Object.entries(map)) {
+      assert.match(d, /^M[-0-9 ,MZ]+Z$/)
+      assert.ok(label.every((v, j) => v >= box[j] && v <= box[j + 2]))
+      assert.equal(nodes[id].parents.length, 1)
+    }
+  }
+  const overseas = nodes.fr.children.filter((n) => n.location)
+  assert.equal(overseas.length, 5)
+  for (const region of overseas) assert.equal(region.children.length, 1)
+  assert.equal(search('French Guiana')[0].id, 'fr-r03')
+  assert.equal(nodes['fr-d973'].parents[0], nodes['fr-r03'])
+  assert.equal(search('Finistere')[0].parents[0], search('Brittany')[0])
+  assert.match(relation(nodes.fr, nodes.eng), /different countries/)
 })
