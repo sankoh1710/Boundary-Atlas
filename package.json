@@ -1,7 +1,7 @@
 {
   "name": "boundary-atlas",
   "version": "1.0.0",
-  "description": "An interactive map, tree and nested set explorer for England, Germany and France.",
+  "description": "An interactive map, tree and nested set explorer for England, Germany, France and Italy.",
   "scripts": {
     "test": "node --test",
     "dev": "vite",

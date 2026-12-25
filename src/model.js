@@ -1,3 +1,7 @@
+import itRegions from './data/it-Reg.json' with { type: 'json' }
+import itAreas from './data/it-ProvCM.json' with { type: 'json' }
+import comuni from './data/it-Com.json' with { type: 'json' }
+export const italian = (n) => countryId(n) === 'it'
 import { states, aliases } from './data/germany.js'
 import kreise from './data/kreise.json' with { type: 'json' }
 import frRegions from './data/fr-regions.json' with { type: 'json' }
@@ -6,11 +10,13 @@ export const countryId = (n) => n.paths[0][0]
 export const french = (n) => countryId(n) === 'fr'
 export const german = (n) => n.paths[0][0] === 'de'
 export const levelsFor = (n) =>
-  french(n)
-    ? ['Country', 'Regions', 'Departments']
-    : german(n)
-      ? ['Country', 'States', 'Districts']
-      : levels
+  italian(n)
+    ? ['Country', 'Regions', 'Provincial areas', 'Municipalities']
+    : french(n)
+      ? ['Country', 'Regions', 'Departments']
+      : german(n)
+        ? ['Country', 'States', 'Districts']
+        : levels
 import { regions, counties } from './data/england.js'
 // Paths describe intersections. A node can be reached by multiple paths.
 const nodes = {},
@@ -93,6 +99,66 @@ for (const [id, { name, region }] of Object.entries(departments)) {
   paths.push(path)
   for (const key of path) nodes[key].paths.push(path)
 }
+add('it', 'Italy', 'Country', 0).alias = 'Italia'
+const italianNames = {
+  Piemonte: 'Piedmont',
+  "Valle d'Aosta/Vallée d'Aoste": 'Aosta Valley',
+  Lombardia: 'Lombardy',
+  'Trentino-Alto Adige/Südtirol': 'Trentino-South Tyrol',
+  Toscana: 'Tuscany',
+  Lazio: 'Latium',
+  Puglia: 'Apulia',
+  Sicilia: 'Sicily',
+  Sardegna: 'Sardinia',
+  Roma: 'Rome',
+  Firenze: 'Florence',
+  Torino: 'Turin',
+  Venezia: 'Venice',
+  Milano: 'Milan',
+  Napoli: 'Naples',
+  Genova: 'Genoa',
+  Padova: 'Padua',
+  Siracusa: 'Syracuse',
+}
+const palette = [
+  '#88c9bb',
+  '#ed8975',
+  '#eac073',
+  '#b6a4de',
+  '#95bae7',
+  '#ed8975',
+  '#95bae7',
+  '#ed8975',
+  '#a8cc84',
+  '#b6a4de',
+  '#eac073',
+  '#95bae7',
+  '#88c9bb',
+  '#b6a4de',
+  '#eac073',
+  '#ed8975',
+  '#88c9bb',
+  '#95bae7',
+  '#eac073',
+  '#b6a4de',
+]
+for (const [id, name] of Object.entries(itRegions)) {
+  const type = ['02', '04', '06', '19', '20'].includes(id.slice(-2))
+    ? 'Autonomous region'
+    : 'Region'
+  Object.assign(add(id, name, type, 1), {
+    fill: palette[Number(id.slice(-2)) - 1],
+    alias: italianNames[name],
+  })
+}
+for (const [id, [name, , type]] of Object.entries(itAreas))
+  add(id, name, type, 2).alias = italianNames[name]
+for (const [id, [name, area]] of Object.entries(comuni)) {
+  add(id, name, 'Municipality', 3).alias = italianNames[name]
+  const path = ['it', itAreas[area][1], area, id]
+  paths.push(path)
+  for (const key of path) nodes[key].paths.push(path)
+}
 function linkPaths() {
   for (const n of Object.values(nodes)) {
     n.at = (i) =>
@@ -164,6 +230,33 @@ const special = {
   ...partial,
 }
 function describe(n) {
+  if (italian(n)) {
+    if (!n.level)
+      return 'Explore Italy’s 20 regions, their provincial areas and the municipalities known as comuni.'
+    const name = n.alias ? n.name + ' (' + n.alias + ')' : n.name
+    if (n.level === 1)
+      return name + ' contains ' + n.at(3).length + ' municipalities.'
+    if (n.level === 2)
+      return (
+        n.type +
+        ' in ' +
+        n.parents[0].name +
+        ' with ' +
+        n.children.length +
+        ' municipalities.' +
+        (n.type === 'Statistical area'
+          ? ' This grouping has no separate provincial government.'
+          : '')
+      )
+    return (
+      name +
+      ' is a municipality in ' +
+      n.parents[0].name +
+      ', ' +
+      nodes[n.region].name +
+      '.'
+    )
+  }
   if (french(n)) {
     if (!n.level)
       return 'Explore 18 regions and 101 departments. The five overseas regions are shown below metropolitan France at separate scales.'
@@ -265,19 +358,22 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]/g, '')
-const entries = Object.values(nodes).sort(order)
+const entries = Object.values(nodes)
+  .sort(order)
+  .map((node) => ({
+    node,
+    name: normalize(node.name),
+    alias: normalize(node.alias || ''),
+  }))
 export function search(query) {
   const q = normalize(query)
   if (!q) return []
   const score = (name) => (name === q ? 0 : name.startsWith(q) ? 1 : 2)
-  const rank = (n) =>
-    Math.min(score(normalize(n.name)), score(normalize(n.alias || '')))
+  const rank = (e) => Math.min(score(e.name), score(e.alias))
   return entries
-    .filter(
-      (n) =>
-        normalize(n.name).includes(q) || normalize(n.alias || '').includes(q),
-    )
-    .sort((a, b) => rank(a) - rank(b) || a.level - b.level)
+    .filter((e) => e.name.includes(q) || e.alias.includes(q))
+    .sort((a, b) => rank(a) - rank(b) || a.node.level - b.node.level)
+    .map((e) => e.node)
 }
 export function relation(a, b) {
   if (countryId(a) !== countryId(b))

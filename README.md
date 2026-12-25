@@ -1,6 +1,6 @@
 # Boundary Atlas
 
-[Explore England](https://boundary-atlas.vercel.app) · [Explore Germany](https://boundary-atlas.vercel.app/#de) · [Explore France](https://boundary-atlas.vercel.app/#fr) · [Try Stockton-on-Tees](https://boundary-atlas.vercel.app/#d-stockton-on-tees)
+[Explore England](https://boundary-atlas.vercel.app) · [Explore Germany](https://boundary-atlas.vercel.app/#de) · [Explore France](https://boundary-atlas.vercel.app/#fr) · [Explore Italy](https://boundary-atlas.vercel.app/#it) · [Try Stockton-on-Tees](https://boundary-atlas.vercel.app/#d-stockton-on-tees)
 
 Built with React, Vite and SVG.
 
@@ -101,7 +101,7 @@ Contains OS data © Crown copyright and database right 2026. Contains National S
 
 ## [Explore modern Germany](https://boundary-atlas.vercel.app/#de)
 
-Use the country selector to switch between England, Germany and France. The German view goes directly from 16 federal states to 400 district-level areas, including independent cities. It skips intermediate regions and stops before municipalities. Search for Bayern or Bavaria and compare the two München entries.
+Use the country selector to switch between England, Germany, France and Italy. The German view goes directly from 16 federal states to 400 district-level areas, including independent cities. It skips intermediate regions and stops before municipalities. Search for Bayern or Bavaria and compare the two München entries.
 
 The map uses [VG250, 31 December 2025](https://daten.gdz.bkg.bund.de/produkte/vg/vg250_ebenen_1231/aktuell/vg250_12-31.utm32s.shape.ebenen.zip). To regenerate the SVG paths, install pyshp 3 and Shapely 2.2, extract the archive and run `python scripts/germany.py path/to/VG250_KRS.shp`. The current release link may change over time.
 
@@ -112,3 +112,9 @@ The map uses [VG250, 31 December 2025](https://daten.gdz.bkg.bund.de/produkte/vg
 Explore 18 regions and 101 departments, including [French Guiana](https://boundary-atlas.vercel.app/#fr-r03). The five overseas regions appear in separate insets at different scales. This geographic hierarchy stops at departments and excludes territories outside the regional system.
 
 Run `python scripts/france.py` with Shapely and pyproj to rebuild the projected SVG paths from [IGN / Etalab, Contours administratifs 2026](https://www.data.gouv.fr/datasets/contours-administratifs), generalized to 1 km under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+
+## [Explore Italy](https://boundary-atlas.vercel.app/#it)
+
+Italy covers 20 regions, 110 provincial areas and 7,894 municipalities. Try [Lazio](https://boundary-atlas.vercel.app/#it-r12) → [Roma](https://boundary-atlas.vercel.app/#it-p058) → Tivoli. The provincial layer includes statistical areas as well as local authorities.
+
+Run `python scripts/italy.py` with Shapely 2.1+ and pyshp 3 to regenerate the simplified [ISTAT boundaries](https://www.istat.it/notizia/confini-delle-unita-amministrative-a-fini-statistici-al-1-gennaio-2018-2/) (1 January 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The generator combines polygons for the [two changes through 21 February](https://www.istat.it/wp-content/uploads/2026/02/Novita-2026-2017-26febbraio2026.pdf). Small islands may be omitted.

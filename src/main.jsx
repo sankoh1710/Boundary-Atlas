@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { Suspense, useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import {
@@ -22,6 +22,7 @@ import {
   byLevel,
   color,
   levelsFor,
+  italian,
   german,
   french,
   countryId,
@@ -162,6 +163,7 @@ function Links({ n, go }) {
 function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
   const levels = levelsFor(n),
     max = Math.min(3, levelsFor(n).length - 1)
+  const [limit, extend] = useState(150)
   const [az, sort] = useState(false)
   const [listLevel, change] = useState(n.level + 1)
   const level = view === 'Map' && !n.level ? layer : listLevel
@@ -231,7 +233,7 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
             )}
           </div>
           <div className="items">
-            {list.map((d) => (
+            {list.slice(0, italian(n) ? limit : list.length).map((d) => (
               <button
                 key={d.id}
                 onClick={() => go(d)}
@@ -242,22 +244,29 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
                 <Dot n={d} />
                 <span>
                   {d.name}
-                  {german(d) && d.level === 2 && <small> · {d.type}</small>}
+                  {(italian(d) || german(d)) && d.level === 2 && (
+                    <small> · {d.type}</small>
+                  )}
                 </span>
                 {isPartial(n, d) && <small>Part only</small>}
                 <ChevronRight size={16} />
               </button>
             ))}
+            {italian(n) && list.length > limit && (
+              <button onClick={() => extend(limit + 150)}>Show more</button>
+            )}
           </div>
         </>
       ) : (
         <div className="end">
           <MapPin size={18} />
-          {french(n)
-            ? 'Department boundary'
-            : german(n)
-              ? 'District-level boundary'
-              : 'The map shows the district containing this place.'}
+          {italian(n)
+            ? 'Municipal boundary'
+            : french(n)
+              ? 'Department boundary'
+              : german(n)
+                ? 'District-level boundary'
+                : 'The map shows the district containing this place.'}
         </div>
       )}
       {n.level > 0 && (
@@ -404,11 +413,13 @@ function Compare({ n, go }) {
       ) : (
         <p>
           Choose two entries to see how their boundaries relate. Try{' '}
-          {french(n)
-            ? 'Bretagne and Finistère'
-            : german(n)
-              ? 'Bavaria and Munich'
-              : 'County Durham and North Yorkshire'}
+          {italian(n)
+            ? 'Lazio and Tivoli'
+            : french(n)
+              ? 'Bretagne and Finistère'
+              : german(n)
+                ? 'Bavaria and Munich'
+                : 'County Durham and North Yorkshire'}
           .
         </p>
       )}
@@ -463,6 +474,30 @@ function Notes({ n, go }) {
   )
 }
 function Guide({ go, n }) {
+  if (italian(n))
+    return (
+      <div className="guide">
+        <h3>How does Italy fit together?</h3>
+        <p>
+          Choose a region, then a provincial area to see its municipalities
+          (comuni). Try Lazio → Roma → Tivoli. The Metropolitan City of Rome
+          includes Rome itself and 120 other municipalities.
+        </p>
+        <p>
+          The middle layer includes provinces, autonomous provinces,
+          metropolitan cities, Sicily’s free municipal consortia and statistical
+          areas in Valle d’Aosta and Friuli-Venezia Giulia.
+        </p>
+        <p>
+          Boundaries are simplified for exploration. The January 2026 map
+          includes the subsequent mergers in Montalto Pavese and Castegnero
+          Nanto.
+        </p>
+        <a href="https://www.istat.it/notizia/confini-delle-unita-amministrative-a-fini-statistici-al-1-gennaio-2018-2/">
+          ISTAT · Administrative boundaries
+        </a>
+      </div>
+    )
   if (french(n))
     return (
       <div className="guide">
@@ -657,6 +692,7 @@ function App() {
             <option value="eng">England</option>
             <option value="de">Germany</option>
             <option value="fr">France</option>
+            <option value="it">Italy</option>
           </select>
           <button onClick={() => show('Compare')} aria-label="Compare">
             <Columns2 />
@@ -697,7 +733,9 @@ function App() {
             {view === 'Map' && <LayerPicker {...{ n, layer, setLayer }} />}
           </div>
           {view === 'Map' ? (
-            <AtlasMap {...{ n, go, layer, hover, setHover }} />
+            <Suspense fallback={<p role="status">Loading boundaries…</p>}>
+              <AtlasMap {...{ n, go, layer, hover, setHover }} />
+            </Suspense>
           ) : (
             <Diagram key={n.id + view} {...{ n, view, go }} />
           )}

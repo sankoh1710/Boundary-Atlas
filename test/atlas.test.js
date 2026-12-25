@@ -125,3 +125,23 @@ test('French maps match the hierarchy, including all overseas regions', () => {
   assert.equal(search('Finistere')[0].parents[0], search('Brittany')[0])
   assert.match(relation(nodes.fr, nodes.eng), /different countries/)
 })
+
+import itRegions from '../src/data/it-Reg-map.json' with { type: 'json' }
+import itAreas from '../src/data/it-ProvCM-map.json' with { type: 'json' }
+import comuni from '../src/data/it-Com-map.json' with { type: 'json' }
+test('Italy maps every region, provincial area and municipality', () => {
+  for (const [index, map] of [itRegions, itAreas, comuni].entries()) {
+    const layer = nodes.it.at(index + 1)
+    assert.equal(layer.length, [20, 110, 7894][index])
+    assert.equal(Object.keys(map).length, layer.length)
+    for (const node of layer) {
+      assert.equal(node.parents.length, 1)
+      assert.ok(map[node.id].d.startsWith('M'))
+    }
+  }
+  assert.equal(nodes['it-p058'].children.length, 121)
+  assert.equal(nodes['it-r20'].children.length, 8)
+  assert.equal(search('Rome')[0].id, 'it-p058')
+  assert.equal(search('Tivoli')[0].region, 'it-r12')
+  assert.equal(search('Castegnero Nanto')[0].level, 3)
+})

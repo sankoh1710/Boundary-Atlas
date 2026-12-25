@@ -1,16 +1,20 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { use, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Minus, Scan, ChevronDown, Layers, Check } from 'lucide-react'
 import regions from './data/regions.json'
 import counties from './data/counties.json'
 import districts from './data/districts.json'
 import context from './data/context.json'
 import coasts from './data/coasts.json'
-import { nodes, color, levelsFor, french, german } from './model'
+import { nodes, color, levelsFor, italian, french, german } from './model'
 
 import states from './data/states.json'
 import kreise from './data/kreise.json'
 import frRegions from './data/fr-regions.json'
 import departments from './data/fr-departements.json'
+import itRegions from './data/it-Reg-map.json'
+import itAreas from './data/it-ProvCM-map.json'
+const italy = [null, itRegions, itAreas]
+let municipalities
 const france = [null, frRegions, departments]
 const germany = [null, states, kreise]
 const england = [null, regions, counties, districts]
@@ -42,15 +46,17 @@ const contextLabels = [
 ]
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const focusId = (n) => (n.level === 4 ? n.parents[0].id : n.id)
-const mapsFor = (n) => (french(n) ? france : german(n) ? germany : england)
+const mapsFor = (n) =>
+  italian(n) ? italy : french(n) ? france : german(n) ? germany : england
 const bounds = (maps) =>
-  maps === france
-    ? [450, 750, 13150, 14000]
-    : maps === germany
-      ? [404, -8615, 6813, 41]
-      : [1030, -6580, 6600, -100]
-function fit(n, w, h) {
-  const maps = mapsFor(n)
+  maps[1] === itRegions
+    ? [100, 60, 10160, 13000]
+    : maps === france
+      ? [450, 750, 13150, 14000]
+      : maps === germany
+        ? [404, -8615, 6813, 41]
+        : [1030, -6580, 6600, -100]
+function fit(n, w, h, maps) {
   const [x, y, u, v] = n.level
     ? maps[Math.min(n.level, 3)][focusId(n)].box
     : bounds(maps)
@@ -108,7 +114,7 @@ export function LayerPicker({ n, layer, setLayer }) {
   )
 }
 
-function Labels({ maps, layer, view, w, h, active }) {
+function Labels({ visible, maps, layer, view, w, h, active }) {
   const { s, x, y } = view
   const used = []
   const small = w < 580 || h < 530
@@ -121,7 +127,7 @@ function Labels({ maps, layer, view, w, h, active }) {
         ? 10
         : 12
   const result = []
-  const entries = Object.entries(maps[layer]).sort(
+  const entries = [...visible].sort(
     ([a, A], [b, B]) =>
       Number(active.has(b)) -
       Number(active.has(a)) +
@@ -136,6 +142,10 @@ function Labels({ maps, layer, view, w, h, active }) {
             area.label[0] / 10,
             area.label[1] / 10,
             {
+              'it-r02': 'Valle|d’Aosta',
+              'it-r04': 'Trentino-Alto|Adige',
+              'it-r06': 'Friuli-Venezia|Giulia',
+              'it-r08': 'Emilia-|Romagna',
               'fr-r75': 'Nouvelle-|Aquitaine',
               'fr-r84': 'Auvergne-|Rhône-Alpes',
               'fr-r93': 'Provence-Alpes-|Côte d’Azur',
@@ -215,7 +225,13 @@ function Labels({ maps, layer, view, w, h, active }) {
 }
 export default function AtlasMap({ n, layer, go, hover, setHover }) {
   const de = german(n),
-    maps = mapsFor(n),
+    maps =
+      italian(n) && (n.level === 3 || layer === 3 || nodes[hover]?.level === 3)
+        ? [
+            ...italy,
+            use((municipalities ??= import('./data/it-Com-map.json'))).default,
+          ]
+        : mapsFor(n),
     [left, top, right, bottom] = bounds(maps),
     country = n.at(0)[0]
   const host = useRef(null)
@@ -225,9 +241,20 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
   const pointers = useRef(new Map())
   const dragged = useRef(false)
   const [w, h] = dim
-  const home = fit(country, w, h)
-  const view = custom || fit(n, w, h)
+  const home = fit(country, w, h, maps)
+  const view = custom || fit(n, w, h, maps)
   const { s, x, y } = view
+  const visible = Object.entries(maps[layer])
+    .map(([id, area], i) => [id, area, i])
+    .filter(([, area]) => {
+      const [l, t, r, b] = area.box
+      return (
+        x + r * s >= -80 &&
+        x + l * s <= w + 80 &&
+        y + b * s >= -30 &&
+        y + t * s <= h + 30
+      )
+    })
   const mapped = Math.min(n.level, 3)
   const active = new Set(n.level ? n.at(layer).map((d) => d.id) : [])
   const mark = nodes[hover]
@@ -241,7 +268,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
     const scale = clamp(
       s * factor,
       home.s * 0.7,
-      Math.max(12, fit(n, w, h).s * 2),
+      Math.max(12, fit(n, w, h, maps).s * 2),
     )
     move(
       limit({
@@ -341,7 +368,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
               pointerEvents="none"
             />
           )}
-          {Object.entries(maps[layer]).map(([id, a], i) => {
+          {visible.map(([id, a, i]) => {
             const node = nodes[id]
             const muted = n.level > 0 && !active.has(id)
             return (
@@ -351,7 +378,13 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
                 data-id={id}
                 className="shape"
                 fill={color(node)}
-                strokeWidth={layer === 1 ? 1.9 : 1.1}
+                strokeWidth={
+                  italian(n) && layer === 3
+                    ? clamp(s * 2, 0.2, 1)
+                    : layer === 1
+                      ? 1.9
+                      : 1.1
+                }
                 style={{
                   opacity: muted && !highlighted.has(id) ? 0.32 : 1,
                   filter: highlighted.has(id)
@@ -411,6 +444,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
               ))}
         </g>
         <Labels
+          visible={visible}
           maps={maps}
           layer={layer}
           view={view}
@@ -432,7 +466,11 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
       )}
       {maps !== england && (
         <div className="credit">
-          {de ? (
+          {italian(n) ? (
+            <a href="https://www.istat.it/notizia/confini-delle-unita-amministrative-a-fini-statistici-al-1-gennaio-2018-2/">
+              ISTAT 2026 · Simplified boundaries
+            </a>
+          ) : de ? (
             <Credit />
           ) : (
             <>

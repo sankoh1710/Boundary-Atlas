@@ -1115,3 +1115,11 @@ nav select {
     #ed2939 66.667%
   );
 }
+.flag.it {
+  background: linear-gradient(
+    90deg,
+    #009246 33.333%,
+    white 33.333% 66.667%,
+    #ce2b37 66.667%
+  );
+}
