@@ -1,3 +1,4 @@
+import { cities } from './cities'
 import { Suspense, useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
@@ -126,6 +127,9 @@ function Finder({
             >
               <Dot n={n} />
               <span>
+                {n.featuredName && n.featuredName !== n.name
+                  ? n.featuredName + ' · '
+                  : ''}
                 {n.name}
                 <small>
                   {n.type}
@@ -168,11 +172,13 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
   const [listLevel, change] = useState(n.level + 1)
   const level = view === 'Map' && !n.level ? layer : listLevel
   const choose = (i) => {
-    change(i)
+    if (i) change(i)
     if (view === 'Map' && !n.level) setLayer(i)
   }
-  const list =
-    n.level === 4
+  const featured = level === 0
+  const list = featured
+    ? cities[n.id].map((c) => nodes[c.id])
+    : n.level === 4
       ? []
       : level === 1 && !az
         ? byLevel[1].filter((d) => countryId(d) === countryId(n))
@@ -209,15 +215,27 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
           </div>
         )}
       </div>
+      {!n.level && view === 'Map' && (
+        <div className="browse">
+          <button aria-pressed={featured} onClick={() => choose(0)}>
+            Featured cities
+          </button>
+          <button aria-pressed={!featured} onClick={() => choose(1)}>
+            All areas
+          </button>
+        </div>
+      )}
       {n.children.length > 0 ? (
         <>
           <div className="sectionTitle">
             <h2>
-              {level === 2 && countryId(n) === 'eng'
-                ? 'Ceremonial counties'
-                : level === 4
-                  ? 'Selected places'
-                  : levels[level]}
+              {featured
+                ? 'Selected destinations'
+                : level === 2 && countryId(n) === 'eng'
+                  ? 'Ceremonial counties'
+                  : level === 4
+                    ? 'Selected places'
+                    : levels[level]}
             </h2>
             <span>{list.length}</span>
             {level === 1 && (
@@ -243,8 +261,18 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
               >
                 <Dot n={d} />
                 <span>
-                  {d.name}
-                  {(italian(d) || german(d)) && d.level === 2 && (
+                  {featured ? d.featuredName : d.name}
+                  {featured && (
+                    <span className="destinationDetail">
+                      {french(d)
+                        ? d.name + ' · Department'
+                        : d.level === 1
+                          ? 'London region'
+                          : nodes[d.region].name +
+                            (d.name !== d.featuredName ? ' · ' + d.name : '')}
+                    </span>
+                  )}
+                  {!featured && (italian(d) || german(d)) && d.level === 2 && (
                     <small> · {d.type}</small>
                   )}
                 </span>
@@ -644,18 +672,19 @@ const fromUrl = () =>
   Object.hasOwn(nodes, location.hash.slice(1))
     ? nodes[location.hash.slice(1)]
     : nodes.eng
+function initialLayer(n) {
+  return n.level ? Math.min(n.level + 1, 3, levelsFor(n).length - 1) : 0
+}
 function App() {
   const [n, select] = useState(fromUrl)
   const [view, switchTo] = useState('Map')
-  const [layer, setLayer] = useState(
-    Math.min(n.level + 1, Math.min(3, levelsFor(n).length - 1)),
-  )
+  const [layer, setLayer] = useState(initialLayer(n))
   const [hover, setHover] = useState(null)
   const [modal, show] = useState(null)
   function load(d) {
     select(d)
     setHover(null)
-    setLayer(Math.min(Math.min(3, levelsFor(d).length - 1), d.level + 1))
+    setLayer(initialLayer(d))
     show(null)
     document.title = d.name + ' · Boundary Atlas'
   }

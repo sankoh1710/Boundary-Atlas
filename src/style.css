@@ -674,11 +674,12 @@ h1 {
   font-family: Inter;
 }
 .groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  column-width: 240px;
   gap: 14px;
 }
 .groups > div {
+  break-inside: avoid;
+  margin-bottom: 14px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--hue) 24%, white);
   border: 1px solid var(--hue);
@@ -1122,4 +1123,53 @@ nav select {
     white 33.333% 66.667%,
     #ce2b37 66.667%
   );
+}
+
+.browse {
+  display: flex;
+  margin: 16px 18px 0;
+  padding: 3px;
+  background: #edf3f5;
+  border-radius: 10px;
+}
+.browse button {
+  flex: 1;
+  justify-content: center;
+  padding: 8px 3px;
+  font-size: 13px;
+  font-weight: 550;
+  color: #486171;
+  border-radius: 8px;
+}
+.browse button[aria-pressed='true'] {
+  background: white;
+  color: #163f58;
+  box-shadow: 0 1px 3px #15354622;
+}
+.destinationDetail {
+  display: block;
+  font-size: 12px;
+  color: #536e7e;
+  margin-top: 3px;
+}
+.cityPin {
+  cursor: pointer;
+  fill: #143b54;
+  stroke: white;
+  stroke-width: 2px;
+}
+.cityPin text {
+  font:
+    650 13px Inter,
+    sans-serif;
+  paint-order: stroke;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.cityPin.active circle {
+  fill: #b84922;
+  r: 7px;
+}
+.cityPin.active text {
+  fill: #973914;
 }

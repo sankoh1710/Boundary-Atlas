@@ -1,4 +1,5 @@
-import { use, useLayoutEffect, useRef, useState } from 'react'
+import { cities } from './cities'
+import { use, useMemo, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Minus, Scan, ChevronDown, Layers, Check } from 'lucide-react'
 import regions from './data/regions.json'
 import counties from './data/counties.json'
@@ -14,7 +15,26 @@ import departments from './data/fr-departements.json'
 import itRegions from './data/it-Reg-map.json'
 import itAreas from './data/it-ProvCM-map.json'
 const italy = [null, itRegions, itAreas]
-let municipalities
+const chunks = import.meta.glob('./generated/it-p*.json')
+const requests = new Map()
+function loadShapes(scope) {
+  if (!requests.has(scope.id)) {
+    const request =
+      scope.level === 0
+        ? import('./data/it-Com-map.json').then((m) => m.default)
+        : Promise.all(
+            scope
+              .at(2)
+              .map((p) =>
+                chunks['./generated/' + p.id + '.json']().then(
+                  (m) => m.default,
+                ),
+              ),
+          ).then((parts) => Object.assign({}, ...parts))
+    requests.set(scope.id, request)
+  }
+  return requests.get(scope.id)
+}
 const france = [null, frRegions, departments]
 const germany = [null, states, kreise]
 const england = [null, regions, counties, districts]
@@ -70,7 +90,8 @@ function fit(n, w, h, maps) {
   }
 }
 export function LayerPicker({ n, layer, setLayer }) {
-  const levels = levelsFor(n)
+  const levels = [...levelsFor(n)]
+  levels[0] = 'Featured cities'
   const [open, toggle] = useState(false)
   return (
     <div
@@ -93,8 +114,8 @@ export function LayerPicker({ n, layer, setLayer }) {
       </button>
       {open && (
         <div className="menu float">
-          {levels.slice(1, 4).map((label, index) => {
-            const i = index + 1
+          {levels.slice(0, 4).map((label, i) => {
+            if (!i && n.level) return null
             return (
               <button
                 key={i}
@@ -223,41 +244,83 @@ function Labels({ visible, maps, layer, view, w, h, active }) {
     </g>
   )
 }
-export default function AtlasMap({ n, layer, go, hover, setHover }) {
+function CityPins({ country, view, hover, setHover }) {
+  return cities[country.id].map(({ id, name, x, y }) => {
+    const left = [
+      'Bath',
+      'Oxford',
+      'Milan',
+      'Hamburg',
+      'Cologne',
+      'Bordeaux',
+      'Florence',
+    ].includes(name)
+    const dy = name === 'Oxford' ? -10 : name === 'Bath' ? 16 : 4
+    return (
+      <g
+        key={id}
+        className={'cityPin' + (hover === id ? ' active' : '')}
+        transform={`translate(${view.x + x * view.s} ${view.y + y * view.s})`}
+        onPointerEnter={() => setHover(id)}
+        onPointerLeave={() => setHover(null)}
+      >
+        <circle data-id={id} r="5" />
+        <text
+          data-id={id}
+          x={left ? -9 : 9}
+          y={dy}
+          textAnchor={left ? 'end' : 'start'}
+        >
+          {name}
+        </text>
+      </g>
+    )
+  })
+}
+export default function AtlasMap({ n, layer: requested, go, hover, setHover }) {
+  const featured = requested === 0
+  const layer = requested || 1
+  const scope = italian(n) && n.level === 3 ? n.parents[0] : n
+  const mark = featured && nodes[hover]?.featuredName ? null : nodes[hover]
+  const detail =
+    layer === 3 || n.level === 3
+      ? scope
+      : mark?.level === 3
+        ? mark.parents[0]
+        : null
   const de = german(n),
     maps =
-      italian(n) && (n.level === 3 || layer === 3 || nodes[hover]?.level === 3)
-        ? [
-            ...italy,
-            use((municipalities ??= import('./data/it-Com-map.json'))).default,
-          ]
-        : mapsFor(n),
+      italian(n) && detail ? [...italy, use(loadShapes(detail))] : mapsFor(n),
     [left, top, right, bottom] = bounds(maps),
     country = n.at(0)[0]
   const host = useRef(null)
   const [dim, resize] = useState([900, 780])
   const [custom, move] = useState(null)
-  const [pos, setPos] = useState(null)
+  const tip = useRef(null)
   const pointers = useRef(new Map())
   const dragged = useRef(false)
   const [w, h] = dim
   const home = fit(country, w, h, maps)
   const view = custom || fit(n, w, h, maps)
   const { s, x, y } = view
-  const visible = Object.entries(maps[layer])
-    .map(([id, area], i) => [id, area, i])
-    .filter(([, area]) => {
-      const [l, t, r, b] = area.box
-      return (
-        x + r * s >= -80 &&
-        x + l * s <= w + 80 &&
-        y + b * s >= -30 &&
-        y + t * s <= h + 30
-      )
-    })
+  const shapes = maps[layer]
+  const visible = useMemo(
+    () =>
+      Object.entries(shapes)
+        .map(([id, area], i) => [id, area, i])
+        .filter(([, area]) => {
+          const [l, t, r, b] = area.box
+          return (
+            x + r * s >= -80 &&
+            x + l * s <= w + 80 &&
+            y + b * s >= -30 &&
+            y + t * s <= h + 30
+          )
+        }),
+    [shapes, x, y, s, w, h],
+  )
   const mapped = Math.min(n.level, 3)
   const active = new Set(n.level ? n.at(layer).map((d) => d.id) : [])
-  const mark = nodes[hover]
   const highlighted = new Set(mark ? mark.at(layer).map((d) => d.id) : [])
   const limit = (next) => ({
     ...next,
@@ -289,9 +352,9 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
   }, [])
   useLayoutEffect(() => {
     move(null)
-    setPos(null)
+    if (tip.current) tip.current.hidden = true
     setHover(null)
-  }, [n, layer])
+  }, [n, requested])
   function pointer(e) {
     const rect = host.current.getBoundingClientRect()
     return [e.clientX - rect.left, e.clientY - rect.top]
@@ -306,14 +369,18 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
     const [px, py] = pointer(e)
     const held = pointers.current
     if (!held.has(e.pointerId)) {
-      if (e.pointerType === 'mouse') setPos([px, py])
+      if (e.pointerType === 'mouse' && tip.current) {
+        tip.current.hidden = false
+        tip.current.style.left = clamp(px, 95, w - 95) + 'px'
+        tip.current.style.top = Math.max(55, py - 16) + 'px'
+      }
       return
     }
     const [a, b] = held.get(e.pointerId)
     if (!dragged.current && Math.hypot(a - px, b - py) < 4) return
     dragged.current = true
     setHover(null)
-    setPos(null)
+    if (tip.current) tip.current.hidden = true
     if (held.size > 1) {
       const [u, v] = [...held.entries()].find(([id]) => id !== e.pointerId)[1]
       zoom(
@@ -345,7 +412,7 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
         onPointerCancel={release}
         onPointerLeave={() => {
           setHover(null)
-          setPos(null)
+          if (tip.current) tip.current.hidden = true
         }}
         onWheel={(e) =>
           zoom(Math.exp(-clamp(e.deltaY, -130, 130) * 0.002), ...pointer(e))
@@ -368,6 +435,21 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
               pointerEvents="none"
             />
           )}
+          {italian(n) &&
+            scope.level > 0 &&
+            layer === 3 &&
+            Object.entries(itAreas).map(([id, a]) =>
+              scope.at(2).includes(nodes[id]) ? null : (
+                <path
+                  key={id}
+                  className="shape"
+                  data-id={id}
+                  d={a.d}
+                  fill={color(nodes[id])}
+                  opacity=".32"
+                />
+              ),
+            )}
           {visible.map(([id, a, i]) => {
             const node = nodes[id]
             const muted = n.level > 0 && !active.has(id)
@@ -411,12 +493,14 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
           {mapped > 0 && (
             <path d={maps[mapped][focusId(n)].d} className="outline" />
           )}
-          {mark && mark.level > 0 && (
-            <path
-              d={maps[Math.min(mark.level, 3)][focusId(mark)].d}
-              className="outline hoverline"
-            />
-          )}
+          {mark &&
+            mark.level > 0 &&
+            maps[Math.min(mark.level, 3)]?.[focusId(mark)] && (
+              <path
+                d={maps[Math.min(mark.level, 3)][focusId(mark)].d}
+                className="outline hoverline"
+              />
+            )}
         </g>
         <g textAnchor="middle" pointerEvents="none">
           {maps === england &&
@@ -443,27 +527,27 @@ export default function AtlasMap({ n, layer, go, hover, setHover }) {
                 </text>
               ))}
         </g>
-        <Labels
-          visible={visible}
-          maps={maps}
-          layer={layer}
-          view={view}
-          w={w}
-          h={h}
-          active={active}
-        />
+        {featured ? (
+          <CityPins {...{ country, view, hover, setHover }} />
+        ) : (
+          <Labels
+            visible={visible}
+            maps={maps}
+            layer={layer}
+            view={view}
+            w={w}
+            h={h}
+            active={active}
+          />
+        )}
       </svg>
-      {mark && pos && (
-        <div
-          className="tip"
-          style={{
-            left: clamp(pos[0], 95, w - 95),
-            top: Math.max(55, pos[1] - 16),
-          }}
-        >
-          {mark.name}
-        </div>
-      )}
+      <div
+        ref={tip}
+        className="tip"
+        style={{ display: mark ? undefined : 'none' }}
+      >
+        {mark?.name}
+      </div>
       {maps !== england && (
         <div className="credit">
           {italian(n) ? (

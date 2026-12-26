@@ -145,3 +145,14 @@ test('Italy maps every region, provincial area and municipality', () => {
   assert.equal(search('Tivoli')[0].region, 'it-r12')
   assert.equal(search('Castegnero Nanto')[0].level, 3)
 })
+
+import { cities } from '../src/cities.js'
+test('Every featured destination is searchable and opens in its own country', () => {
+  for (const [country, group] of Object.entries(cities)) {
+    assert.equal(new Set(group.map((c) => c.id)).size, group.length)
+    for (const { id, name } of group) {
+      assert.equal(countryId(nodes[id]), country)
+      assert.ok(search(name).includes(nodes[id]), name)
+    }
+  }
+})

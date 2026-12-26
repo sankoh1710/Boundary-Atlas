@@ -1,3 +1,4 @@
+import { cities } from './cities.js'
 import itRegions from './data/it-Reg.json' with { type: 'json' }
 import itAreas from './data/it-ProvCM.json' with { type: 'json' }
 import comuni from './data/it-Com.json' with { type: 'json' }
@@ -161,10 +162,11 @@ for (const [id, [name, area]] of Object.entries(comuni)) {
 }
 function linkPaths() {
   for (const n of Object.values(nodes)) {
+    const cache = []
     n.at = (i) =>
-      uniq(n.paths.map((p) => p[i]).filter(Boolean))
+      (cache[i] ??= uniq(n.paths.map((p) => p[i]).filter(Boolean))
         .map((id) => nodes[id])
-        .sort(order)
+        .sort(order))
     n.parents = n.level ? n.at(n.level - 1) : []
     n.children = n.level < 4 ? n.at(n.level + 1) : []
     n.region = n.paths[0][1]
@@ -358,20 +360,26 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]/g, '')
+for (const city of Object.values(cities).flat()) {
+  nodes[city.id].featuredName = city.name
+}
 const entries = Object.values(nodes)
   .sort(order)
   .map((node) => ({
     node,
     name: normalize(node.name),
     alias: normalize(node.alias || ''),
+    city: normalize(node.featuredName || ''),
   }))
 export function search(query) {
   const q = normalize(query)
   if (!q) return []
   const score = (name) => (name === q ? 0 : name.startsWith(q) ? 1 : 2)
-  const rank = (e) => Math.min(score(e.name), score(e.alias))
+  const rank = (e) => Math.min(score(e.name), score(e.alias), score(e.city))
   return entries
-    .filter((e) => e.name.includes(q) || e.alias.includes(q))
+    .filter(
+      (e) => e.name.includes(q) || e.alias.includes(q) || e.city.includes(q),
+    )
     .sort((a, b) => rank(a) - rank(b) || a.node.level - b.node.level)
     .map((e) => e.node)
 }

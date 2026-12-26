@@ -118,3 +118,9 @@ Run `python scripts/france.py` with Shapely and pyproj to rebuild the projected 
 Italy covers 20 regions, 110 provincial areas and 7,894 municipalities. Try [Lazio](https://boundary-atlas.vercel.app/#it-r12) → [Roma](https://boundary-atlas.vercel.app/#it-p058) → Tivoli. The provincial layer includes statistical areas as well as local authorities.
 
 Run `python scripts/italy.py` with Shapely 2.1+ and pyshp 3 to regenerate the simplified [ISTAT boundaries](https://www.istat.it/notizia/confini-delle-unita-amministrative-a-fini-statistici-al-1-gennaio-2018-2/) (1 January 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The generator combines polygons for the [two changes through 21 February](https://www.istat.it/wp-content/uploads/2026/02/Novita-2026-2017-26febbraio2026.pdf). Small islands may be omitted.
+
+### Featured cities
+
+Country maps start with four curated destinations each. These are editorial picks, not a ranking by visitor count. The pins locate city centres. Selecting one opens the corresponding atlas entry. In France this is the department, in London the region, and for other English settlements the map outlines the containing district. Choose **All areas** or a layer to browse the existing administrative coverage. Tree and nested views keep the full hierarchy.
+
+Vite splits the Italian municipality geometry into generated province files during development and builds. A city or province requests one file, a region requests its provinces, and the national municipality layer requests the full file. Other provinces remain clickable for context.
