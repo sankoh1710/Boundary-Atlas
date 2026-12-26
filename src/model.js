@@ -10,6 +10,8 @@ import departments from './data/fr-departements.json' with { type: 'json' }
 export const countryId = (n) => n.paths[0][0]
 export const french = (n) => countryId(n) === 'fr'
 export const german = (n) => n.paths[0][0] === 'de'
+export const mapLevels = (n) => levelsFor(n).slice(0, italian(n) ? 3 : 4)
+export const mapFocus = (n) => (italian(n) && n.level === 3 ? n.parents[0] : n)
 export const levelsFor = (n) =>
   italian(n)
     ? ['Country', 'Regions', 'Provincial areas', 'Municipalities']

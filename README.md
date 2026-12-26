@@ -123,4 +123,4 @@ Run `python scripts/italy.py` with Shapely 2.1+ and pyshp 3 to regenerate the si
 
 Country maps start with four curated destinations each. These are editorial picks, not a ranking by visitor count. The pins locate city centres. Selecting one opens the corresponding atlas entry. In France this is the department, in London the region, and for other English settlements the map outlines the containing district. Choose **All areas** or a layer to browse the existing administrative coverage. Tree and nested views keep the full hierarchy.
 
-Vite splits the Italian municipality geometry into generated province files during development and builds. A city or province requests one file, a region requests its provinces, and the national municipality layer requests the full file. Other provinces remain clickable for context.
+Italy’s map stops at provincial areas. Open Nested sets to browse municipalities. Selecting a municipality through a city pin, search or a saved link outlines its province. The production build excludes municipal geometry.

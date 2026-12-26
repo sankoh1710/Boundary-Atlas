@@ -5,6 +5,8 @@ import {
   nodes,
   paths as allPaths,
   countryId,
+  mapLevels,
+  mapFocus,
 } from '../src/model.js'
 const byLevel = all.map((layer) => layer.filter((n) => countryId(n) === 'eng')),
   paths = allPaths.filter((p) => p[0] === 'eng')
@@ -128,16 +130,27 @@ test('French maps match the hierarchy, including all overseas regions', () => {
 
 import itRegions from '../src/data/it-Reg-map.json' with { type: 'json' }
 import itAreas from '../src/data/it-ProvCM-map.json' with { type: 'json' }
-import comuni from '../src/data/it-Com-map.json' with { type: 'json' }
-test('Italy maps every region, provincial area and municipality', () => {
-  for (const [index, map] of [itRegions, itAreas, comuni].entries()) {
+
+test('Italy maps regions and provincial areas and retains municipal membership', () => {
+  for (const [index, map] of [itRegions, itAreas].entries()) {
     const layer = nodes.it.at(index + 1)
-    assert.equal(layer.length, [20, 110, 7894][index])
+    assert.equal(layer.length, [20, 110][index])
     assert.equal(Object.keys(map).length, layer.length)
     for (const node of layer) {
       assert.equal(node.parents.length, 1)
       assert.ok(map[node.id].d.startsWith('M'))
     }
+  }
+  assert.deepEqual(mapLevels(nodes.it), [
+    'Country',
+    'Regions',
+    'Provincial areas',
+  ])
+  assert.equal(nodes.it.at(3).length, 7894)
+  for (const town of nodes.it.at(3)) {
+    const area = mapFocus(town)
+    assert.ok(itAreas[area.id])
+    assert.ok(area.children.includes(town))
   }
   assert.equal(nodes['it-p058'].children.length, 121)
   assert.equal(nodes['it-r20'].children.length, 8)

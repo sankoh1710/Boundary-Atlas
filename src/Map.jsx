@@ -1,12 +1,12 @@
 import { cities } from './cities'
-import { use, useMemo, useLayoutEffect, useRef, useState } from 'react'
+import { useMemo, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Minus, Scan, ChevronDown, Layers, Check } from 'lucide-react'
 import regions from './data/regions.json'
 import counties from './data/counties.json'
 import districts from './data/districts.json'
 import context from './data/context.json'
 import coasts from './data/coasts.json'
-import { nodes, color, levelsFor, italian, french, german } from './model'
+import { nodes, color, mapLevels, italian, french, german } from './model'
 
 import states from './data/states.json'
 import kreise from './data/kreise.json'
@@ -15,26 +15,6 @@ import departments from './data/fr-departements.json'
 import itRegions from './data/it-Reg-map.json'
 import itAreas from './data/it-ProvCM-map.json'
 const italy = [null, itRegions, itAreas]
-const chunks = import.meta.glob('./generated/it-p*.json')
-const requests = new Map()
-function loadShapes(scope) {
-  if (!requests.has(scope.id)) {
-    const request =
-      scope.level === 0
-        ? import('./data/it-Com-map.json').then((m) => m.default)
-        : Promise.all(
-            scope
-              .at(2)
-              .map((p) =>
-                chunks['./generated/' + p.id + '.json']().then(
-                  (m) => m.default,
-                ),
-              ),
-          ).then((parts) => Object.assign({}, ...parts))
-    requests.set(scope.id, request)
-  }
-  return requests.get(scope.id)
-}
 const france = [null, frRegions, departments]
 const germany = [null, states, kreise]
 const england = [null, regions, counties, districts]
@@ -90,7 +70,7 @@ function fit(n, w, h, maps) {
   }
 }
 export function LayerPicker({ n, layer, setLayer }) {
-  const levels = [...levelsFor(n)]
+  const levels = [...mapLevels(n)]
   levels[0] = 'Featured cities'
   const [open, toggle] = useState(false)
   return (
@@ -114,7 +94,7 @@ export function LayerPicker({ n, layer, setLayer }) {
       </button>
       {open && (
         <div className="menu float">
-          {levels.slice(0, 4).map((label, i) => {
+          {levels.map((label, i) => {
             if (!i && n.level) return null
             return (
               <button
@@ -280,17 +260,9 @@ function CityPins({ country, view, hover, setHover }) {
 export default function AtlasMap({ n, layer: requested, go, hover, setHover }) {
   const featured = requested === 0
   const layer = requested || 1
-  const scope = italian(n) && n.level === 3 ? n.parents[0] : n
   const mark = featured && nodes[hover]?.featuredName ? null : nodes[hover]
-  const detail =
-    layer === 3 || n.level === 3
-      ? scope
-      : mark?.level === 3
-        ? mark.parents[0]
-        : null
   const de = german(n),
-    maps =
-      italian(n) && detail ? [...italy, use(loadShapes(detail))] : mapsFor(n),
+    maps = mapsFor(n),
     [left, top, right, bottom] = bounds(maps),
     country = n.at(0)[0]
   const host = useRef(null)
@@ -435,21 +407,6 @@ export default function AtlasMap({ n, layer: requested, go, hover, setHover }) {
               pointerEvents="none"
             />
           )}
-          {italian(n) &&
-            scope.level > 0 &&
-            layer === 3 &&
-            Object.entries(itAreas).map(([id, a]) =>
-              scope.at(2).includes(nodes[id]) ? null : (
-                <path
-                  key={id}
-                  className="shape"
-                  data-id={id}
-                  d={a.d}
-                  fill={color(nodes[id])}
-                  opacity=".32"
-                />
-              ),
-            )}
           {visible.map(([id, a, i]) => {
             const node = nodes[id]
             const muted = n.level > 0 && !active.has(id)
@@ -460,13 +417,7 @@ export default function AtlasMap({ n, layer: requested, go, hover, setHover }) {
                 data-id={id}
                 className="shape"
                 fill={color(node)}
-                strokeWidth={
-                  italian(n) && layer === 3
-                    ? clamp(s * 2, 0.2, 1)
-                    : layer === 1
-                      ? 1.9
-                      : 1.1
-                }
+                strokeWidth={layer === 1 ? 1.9 : 1.1}
                 style={{
                   opacity: muted && !highlighted.has(id) ? 0.32 : 1,
                   filter: highlighted.has(id)

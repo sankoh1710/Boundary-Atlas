@@ -1,5 +1,5 @@
 import { cities } from './cities'
-import { Suspense, useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import {
@@ -23,6 +23,8 @@ import {
   byLevel,
   color,
   levelsFor,
+  mapLevels,
+  mapFocus,
   italian,
   german,
   french,
@@ -164,13 +166,30 @@ function Links({ n, go }) {
     </div>
   ))
 }
-function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
+function Sidebar({
+  n,
+  go,
+  hover,
+  setHover,
+  layer,
+  setLayer,
+  view,
+  show,
+  switchTo,
+}) {
+  const italyMap = view === 'Map' && italian(n)
   const levels = levelsFor(n),
-    max = Math.min(3, levelsFor(n).length - 1)
+    max =
+      view === 'Map' ? mapLevels(n).length - 1 : Math.min(3, levels.length - 1)
   const [limit, extend] = useState(150)
   const [az, sort] = useState(false)
   const [listLevel, change] = useState(n.level + 1)
-  const level = view === 'Map' && !n.level ? layer : listLevel
+  const level =
+    view === 'Map' && !n.level
+      ? layer
+      : italyMap
+        ? Math.min(listLevel, max)
+        : listLevel
   const choose = (i) => {
     if (i) change(i)
     if (view === 'Map' && !n.level) setLayer(i)
@@ -225,7 +244,26 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
           </button>
         </div>
       )}
-      {n.children.length > 0 ? (
+      {italyMap && n.level >= 2 ? (
+        <>
+          {n.level === 3 && (
+            <div className="end">
+              The map outlines the provincial area of {mapFocus(n).name}.
+            </div>
+          )}
+          <div className="items">
+            <button
+              onClick={() => {
+                setHover(null)
+                switchTo('Nested sets')
+              }}
+            >
+              <Shapes size={16} /> View municipalities in Nested sets{' '}
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </>
+      ) : n.children.length > 0 ? (
         <>
           <div className="sectionTitle">
             <h2>
@@ -288,13 +326,11 @@ function Sidebar({ n, go, hover, setHover, layer, setLayer, view, show }) {
       ) : (
         <div className="end">
           <MapPin size={18} />
-          {italian(n)
-            ? 'Municipal boundary'
-            : french(n)
-              ? 'Department boundary'
-              : german(n)
-                ? 'District-level boundary'
-                : 'The map shows the district containing this place.'}
+          {french(n)
+            ? 'Department boundary'
+            : german(n)
+              ? 'District-level boundary'
+              : 'The map shows the district containing this place.'}
         </div>
       )}
       {n.level > 0 && (
@@ -507,9 +543,10 @@ function Guide({ go, n }) {
       <div className="guide">
         <h3>How does Italy fit together?</h3>
         <p>
-          Choose a region, then a provincial area to see its municipalities
-          (comuni). Try Lazio → Roma → Tivoli. The Metropolitan City of Rome
-          includes Rome itself and 120 other municipalities.
+          The map shows regions and provincial areas. Open Nested sets to
+          explore municipalities (comuni). Try Lazio → Roma → Tivoli. The
+          Metropolitan City of Rome includes Rome itself and 120 other
+          municipalities.
         </p>
         <p>
           The middle layer includes provinces, autonomous provinces,
@@ -673,7 +710,7 @@ const fromUrl = () =>
     ? nodes[location.hash.slice(1)]
     : nodes.eng
 function initialLayer(n) {
-  return n.level ? Math.min(n.level + 1, 3, levelsFor(n).length - 1) : 0
+  return n.level ? Math.min(n.level + 1, mapLevels(n).length - 1) : 0
 }
 function App() {
   const [n, select] = useState(fromUrl)
@@ -740,7 +777,7 @@ function App() {
       <main>
         <Sidebar
           key={n.id}
-          {...{ n, go, layer, setLayer, view, hover, setHover, show }}
+          {...{ n, go, layer, setLayer, view, hover, setHover, show, switchTo }}
         />
         <section className="canvas">
           <div className="bar">
@@ -762,9 +799,7 @@ function App() {
             {view === 'Map' && <LayerPicker {...{ n, layer, setLayer }} />}
           </div>
           {view === 'Map' ? (
-            <Suspense fallback={<p role="status">Loading boundaries…</p>}>
-              <AtlasMap {...{ n, go, layer, hover, setHover }} />
-            </Suspense>
+            <AtlasMap n={mapFocus(n)} {...{ go, layer, hover, setHover }} />
           ) : (
             <Diagram key={n.id + view} {...{ n, view, go }} />
           )}
